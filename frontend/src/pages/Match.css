@@ -586,6 +586,24 @@ meter:first-of-type::-webkit-meter-optimum-value {
 .pulse:disabled {
   opacity: 0.72;
 }
+.aim i { display: none; }
+.aim.aiming i { display: block; }
+.aim.aiming i:nth-child(1) { position:absolute; width:7px; height:2px; transform:translate(-14px,-1px); background:white; }
+.aim.aiming i:nth-child(2) { position:absolute; width:7px; height:2px; transform:translate(7px,-1px); background:white; }
+.aim.aiming i:nth-child(3) { position:absolute; width:2px; height:7px; transform:translate(-1px,-14px); background:white; }
+.aim.aiming i:nth-child(4) { position:absolute; width:2px; height:7px; transform:translate(-1px,7px); background:white; }
+.aim.hit i { display:block; background:#ff4d58; box-shadow:0 0 8px #ff4d58; }
+.damage-number { left:50%; top:calc(50% - 36px); transform:translateX(-50%); z-index:4; color:#fff; font-size:18px; text-shadow:0 2px 5px #111; animation:damage-number .7s ease-out both; pointer-events:none; }
+@keyframes damage-number { from { opacity:1; transform:translate(-50%,8px) scale(.8); } to { opacity:0; transform:translate(-50%, -18px) scale(1.08); } }
+.damage-direction { left:50%; top:50%; width:92px; height:92px; transform:translate(-50%,-50%) rotate(var(--angle)); pointer-events:none; }
+.damage-direction span { position:absolute; left:50%; top:-4px; width:18px; height:18px; transform:translateX(-50%) rotate(45deg); border-top:3px solid #ff5d62; border-left:3px solid #ff5d62; filter:drop-shadow(0 2px 4px #000); animation:damage-pulse .42s ease-out both; }
+@keyframes damage-pulse { from { opacity:0; transform:translateX(-50%) rotate(45deg) scale(.45); } }
+.zone-warning { left:50%; top:19%; transform:translateX(-50%); z-index:4; color:#fff; background:#a72d39dd; border:1px solid #ff9e9e; padding:7px 14px; font-size:16px; animation:zone-pulse .8s ease-in-out infinite alternate; }
+@keyframes zone-pulse { to { opacity:.72; } }
+.weapon-status { right:14px; bottom:112px; z-index:3; min-width:138px; padding:7px 10px; background:#101838cf; border-left:3px solid var(--gold); text-align:right; }
+.weapon-status strong, .weapon-status span { display:block; }
+.weapon-status strong { font-size:22px; }
+.weapon-status span { color:#bfc9ed; font-size:12px; }
 .speed {
   right: 4%;
   bottom: 6%;

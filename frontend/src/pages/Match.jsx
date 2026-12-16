@@ -97,6 +97,16 @@ export default function Match({ look, paused, pause, finish }) {
             </button>
           ) : hud.phase === "fight" ? (
             <>
+              <div className={hud.hitDamage ? "aim hit" : hud.aiming ? "aim aiming" : "aim"}><i /><i /><i /><i /></div>
+              {hud.hitDamage > 0 && <div className="damage-number">−{hud.hitDamage}</div>}
+              {hud.damageDirection !== null && hud.damageDirection !== undefined && (
+                <div className="damage-direction" style={{ "--angle": `${hud.damageDirection}deg` }}><span /></div>
+              )}
+              {hud.outsideZone && <div className="zone-warning">Return to the zone</div>}
+              <div className="weapon-status">
+                <strong>{hud.reload ? `Reloading ${hud.reload}s` : `${hud.ammo ?? 30} / ${hud.reserve ?? 90}`}</strong>
+                <span>AR-14 · R Reload</span>
+              </div>
               {hud.kill && (
                 <div className="kill-flash" role="status">
                   <span>Eliminated</span>
@@ -107,7 +117,6 @@ export default function Match({ look, paused, pause, finish }) {
               {!hud.drive && (
                 <>
                   <Loadout hud={hud} getControls={c} />
-                  <div className="aim">+</div>
                 </>
               )}
               <div className={hud.damaged ? "vitals damaged" : hud.hp <= 25 ? "vitals critical" : "vitals"}>

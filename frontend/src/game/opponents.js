@@ -10,9 +10,11 @@ export function decide(a, actors, map, radius, time) {
     motion: new Motion(),
     bias: a.i % 2 ? 1 : -1,
     style: a.i % 3,
+    reaction: 0.16 + (a.i % 5) * 0.035,
+    hunt: a.i % 4 === 0,
   });
   if (brain.next > time) return brain;
-  brain.next = time + 0.16 + Math.random() * 0.15;
+  brain.next = time + brain.reaction + Math.random() * 0.12;
   const range = [48, 61, 39][brain.style] * (map.visibility || 1);
   const coordinate = radius > 60 && actors.filter((o) => o.hp > 0).length > 5;
   const team = (id) => Math.floor((id - 1) / 3);

@@ -131,6 +131,13 @@ export async function run(
       aimUntil = 0,
       hitUntil = 0,
       damageUntil = 0,
+      ammo = 30,
+      reserve = 90,
+      reloadUntil = 0,
+      recoil = 0,
+      ads = false,
+      hitDamage = 0,
+      damageDirection = 0,
       victim;
     function bodyHeight(a) {
       return a.i ? 1.2 : 1.2 - 0.44 * motion.crouch - 0.92 * motion.prone;
@@ -182,6 +189,12 @@ export async function run(
         if (e.code === "KeyZ") input.stance = "prone";
         if (e.code === "Digit1") input.use = "med";
         if (e.code === "Digit2") input.use = "shield";
+        if (e.code === "KeyR") {
+          if (ammo < 30 && reserve > 0 && time >= reloadUntil) {
+            reloadUntil = time + 1.65;
+            tell("Reloading");
+          }
+        }
       }
       if (e.code === "Space" && !e.repeat) {
         input.jump = true;
@@ -190,6 +203,11 @@ export async function run(
     });
     on(window, "keyup", (e) => keys.delete(e.code));
     on(canvas, "pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button === 2) {
+        ads = true;
+        e.preventDefault();
+        return;
+      }
       if (e.pointerType === "mouse") {
         if (phase !== "flight" && document.pointerLockElement !== canvas)
           canvas.requestPointerLock?.()?.catch(() => {});
@@ -206,6 +224,8 @@ export async function run(
       if (e.pointerId === lookTouch?.id) lookTouch = null;
     }
     on(window, "pointerup", releasePointer);
+    on(canvas, "contextmenu", (e) => e.preventDefault());
+    on(canvas, "mouseup", (e) => { if (e.button === 2) ads = false; });
     on(canvas, "pointercancel", releasePointer);
     on(canvas, "pointermove", (e) => {
       if (input.paused || phase === "flight") return;
@@ -313,6 +333,10 @@ export async function run(
       anim.kick = 1;
       const origin = chest(a);
       if (!map.clear(origin, end)) return;
+      const flash = part(scene, "#fff4a3", 0, 0, 0, .09, .09, .38);
+      flash.position.copy(origin);
+      flash.lookAt(end);
+      traces.push({ line: flash, expiry: time + 0.045 });
       const line = part(
         scene,
         a.i ? "#ff7330" : "#53ffff",
@@ -339,11 +363,15 @@ export async function run(
         tone(480);
         return;
       }
+      const armorBefore = b.armor;
       damage(b, a.i ? 9 : playerDamage);
       b.hurt = time;
       b.mesh.material.emissive.setHex(0xff5844);
       b.attacker = a;
       if (a === me) {
+        const dealt = a.i ? 9 : playerDamage;
+        hitDamage = dealt;
+        pitch = T.MathUtils.clamp(pitch - 0.012 - recoil * 0.35, -0.73, 0.43);
         audio.play("hit");
         victim = b;
         hitUntil = time + 1.45;
@@ -352,7 +380,12 @@ export async function run(
         tone(150);
         tell("Taking fire");
         damageUntil = time + 0.42;
+        const sourceAngle = atan2(a.p.x - me.p.x, a.p.z - me.p.z);
+        damageDirection = ((sourceAngle - yaw) * 180 / PI + 540) % 360;
+        recoil = Math.min(.12, recoil + .045);
+        pitch = T.MathUtils.clamp(pitch + recoil * 0.42, -0.73, 0.43);
       }
+      if (armorBefore > 0 && b.armor === 0) tell("Armor broken");
       if (b.hp <= 0) {
         recordDeath(log, b, a, time);
         if (a === me) {
@@ -493,8 +526,20 @@ export async function run(
             a.cool <= 0
           ) {
             input.tap = false;
+            if (time < reloadUntil) return;
+            if (ammo <= 0) {
+              if (reserve > 0) {
+                reloadUntil = time + 1.65;
+                tell("Reloading");
+              } else tell("Out of ammo");
+              input.tap = false;
+              a.cool = 0.235;
+              return;
+            }
+            ammo--;
             a.cool = 0.235;
             aimUntil = time + 0.45;
+            recoil = Math.min(.12, recoil + .018);
 
             const ray = new T.Ray(cam.position, cam.getWorldDirection(new V()));
             let best = 92,
@@ -550,7 +595,12 @@ export async function run(
           a.pose(time, "fight", Math.min(1, anim.speed / 5), anim);
           if (target?.hp > 0 && q.distanceTo(target.p) < 44 && a.cool <= 0) {
             a.cool = 0.54 + random() * 0.48;
-            const hit = random() < (target === me ? 0.32 : 0.54);
+            const profile = a.brain;
+            const distance = q.distanceTo(target.p);
+            const hitChance = target === me
+              ? 0.2 + profile.style * 0.08 + (profile.hunt ? 0.08 : 0)
+              : 0.38 + profile.style * 0.07;
+            const hit = random() < T.MathUtils.clamp(hitChance - distance * 0.0025, 0.12, 0.72);
             const end = chest(target);
             if (!hit) end.x += 2;
             shoot(a, end, hit ? target : null);
@@ -631,6 +681,15 @@ export async function run(
         return;
       }
       elapsed += dt;
+      if (reloadUntil && time >= reloadUntil) {
+        const needed = 30 - ammo;
+        const loaded = Math.min(needed, reserve);
+        ammo += loaded;
+        reserve -= loaded;
+        reloadUntil = 0;
+        tell("Reloaded");
+      }
+      recoil = Math.max(0, recoil - dt * .18);
       if (ended) {
         elimination(dt);
         outcomeAge += dt;
@@ -729,7 +788,7 @@ export async function run(
             p.z + axis.x * sin(yaw) + axis.z * cos(yaw),
           ) - map.height(p.x, p.z),
         );
-        const pace = air
+        const pace = (air
           ? 1
           : ((me.stance === "crouch"
               ? 0.48
@@ -739,7 +798,7 @@ export async function run(
                   ? 1.14
                   : 1) *
               (map.height(p.x, p.z) < -0.15 ? 0.56 : 1)) /
-            (1 + uphill * 0.48);
+            (1 + uphill * 0.48)) * (ads ? 0.72 : 1);
         if (me.stance !== "stand") axis.sprint = false;
         const [mx, mz] = motion.step(
           dt,
@@ -847,6 +906,13 @@ export async function run(
             : null,
         hp: Math.ceil(me.hp),
         damaged: time < damageUntil,
+        damageDirection: time < damageUntil ? damageDirection : null,
+        ammo,
+        reserve,
+        reload: reloadUntil > time ? Math.ceil(reloadUntil - time) : 0,
+        aiming: ads || !!mouse || !!input.fire,
+        hitDamage: time < hitUntil ? hitDamage : 0,
+        outsideZone: hypot(p.x, p.z) > radius,
         armor: me.armor,
         radius: Math.ceil(radius),
         notice: until > time ? notice : "",
