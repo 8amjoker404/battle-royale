@@ -40,3 +40,11 @@ The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap
 Each player hit deals 14 damage. Shields absorb damage before health drops. A full unshielded opponent needs eight hits. Opponents may already have taken damage from other players or the shrinking zone.
 
 Run `node tests/gameplay.mjs` for health, shield, equipment, terrain, doorway and skeleton checks. Run `node tests/interior.mjs` to exercise stances, loot collection and damage in Chrome against a stationary test opponent.
+
+## Loading, terrain and sound
+
+The match loader reports setup milestones, including generating the island, rigging the players, preparing audio and compiling shaders. The percentage tracks completed work stages rather than elapsed time. The flight clock starts after the warm-up render.
+
+The movement system samples the same triangles as the visible terrain. Run `node tests/environment.mjs` with Chrome installed to compare those heights against ray intersections and capture the loader, hill climb, descent and river crossing. It saves screenshots to `/tmp/outlaw-*.png`.
+
+Use the speaker button in the lobby to enable or mute the synthesized Web Audio soundtrack and effects. Footstep sounds change with surface type. The wind changes with altitude, and river ambience fades with distance.

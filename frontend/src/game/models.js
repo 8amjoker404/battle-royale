@@ -205,9 +205,23 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
     const elbow = joint(arm, "forearm" + s, 0, -0.294),
       hand = joint(elbow, "hand" + s, 0, -0.281);
     part(elbow, skin, 0, -0.112, 0.032, 0.172, 0.42, 0.19, ball);
-    part(hand, dark, 0, 0, 0.055, 0.19, 0.22, 0.2, ball);
+    part(hand, dark, 0, -0.015, 0.026, 0.164, 0.205, 0.19, ball);
+    part(hand, j, 0, 0.07, 0.016, 0.174, 0.057, 0.184, tube);
+    part(hand, dark, -s * 0.074, -0.012, 0.086, 0.09, 0.125, 0.09, ball);
+    for (let finger = 0; finger < 3; finger++)
+      part(
+        hand,
+        dark,
+        0,
+        -0.087,
+        finger * 0.052 - 0.02,
+        0.14,
+        0.082,
+        0.064,
+        ball,
+      );
     arm.rotation.z = s * 0.131;
-    limbs.push({ leg, knee, ankle, arm, elbow, s });
+    limbs.push({ leg, knee, ankle, arm, elbow, hand, s });
   }
   const mesh = bindBody(g);
   const blaster = group(torso, 0.237, 0.31, 0.38);

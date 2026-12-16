@@ -13,7 +13,8 @@ export function island(scene) {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   part(land, "#21abc9", 0, -3, 0, 950, 1, 950);
   part(land, "#ffcf82", 0, -2, 0, 299, 3, 299, tube);
-  surface(scene, rnd);
+  const weather = surface(scene, rnd),
+    rotors = [];
   for (const z of [-64, 0, 64]) {
     for (const side of [-1, 1])
       part(land, "#f3d09b", river(z), 0.14, z + side * 3.9, 15, 0.25, 0.17);
@@ -198,7 +199,8 @@ export function island(scene) {
     part(turbine, "#fffaf0", 0, 10, 0, 1.42, 20, 1.42, tube);
     part(turbine, "#fd642d", 0, 20, 1, 2.4, 2.4, 2.4, ball);
     for (let i = 0; i < 3; i++) {
-      const pivot = group(turbine, 0, 20, 1);
+      const pivot = group(scene, x, 20, 1 - 109);
+      rotors.push(pivot);
       pivot.rotation.z = (i * 2 * Math.PI) / 3 + x;
       part(pivot, "#ffffff", 0, 5, 0, 0.81, 10, 0.51);
       part(pivot, "#ff6331", 0, 9, 0, 0.83, 1, 0.53);
@@ -266,5 +268,19 @@ export function island(scene) {
       (w) => ray.intersectBox(w, hit) && p.distanceTo(hit) < p.distanceTo(q),
     );
   }
-  return { walls, blocked, clear, loot, zone, ring, houses, river, height };
+  return {
+    walls,
+    blocked,
+    clear,
+    loot,
+    zone,
+    ring,
+    houses,
+    river,
+    height,
+    update(t, dt) {
+      weather(t);
+      for (const blade of rotors) blade.rotation.z -= dt * 0.94;
+    },
+  };
 }

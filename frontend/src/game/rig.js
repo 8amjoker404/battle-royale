@@ -102,7 +102,13 @@ export function animate(
   hips.rotation.y = wave * 0.08;
   torso.position.y = 0.01 + Math.sin(t * 3) * 0.012;
   torso.rotation.x =
-    (fight ? 0.05 + speed * 0.1 * forward + impact * 0.17 + crouch * 0.26 : 0) *
+    (fight
+      ? (motion?.slope || 0) * 0.25 +
+        0.05 +
+        speed * 0.1 * forward +
+        impact * 0.17 +
+        crouch * 0.26
+      : 0) *
     (1 - prone);
   torso.rotation.y = -wave * 0.18;
   torso.rotation.z = side * speed * 0.15;
@@ -112,7 +118,7 @@ export function animate(
   blaster.position.set(0.237, 0.31, mix(-0.31, 0.38, carry));
   blaster.rotation.x = (1 - carry) * 1.55 - prone * 1.46;
   if (prone > 0.5) blaster.position.set(0.24, 0.87, 0.02);
-  for (const { leg, knee, ankle, arm, elbow, s } of limbs) {
+  for (const { leg, knee, ankle, arm, elbow, hand, s } of limbs) {
     const k = s === 1 ? 1 : 5;
     const bend = angle(k + 1, 0.06);
     const swing = angle(k, 0);
@@ -124,22 +130,32 @@ export function animate(
       0.12 + wave * s * 0.33,
       prone,
     );
-    leg.rotation.z = s * (0.052+crouch*.14) - wave * s * side * 0.56 + prone * s * 0.16;
+    leg.rotation.z =
+      s * (0.052 + crouch * 0.14) - wave * s * side * 0.56 + prone * s * 0.16;
     knee.rotation.x = mix(
       bend + crouch * 2.02 + impact * 0.98,
       0.2 + Math.max(0, wave * s) * 0.61,
       prone,
     );
     ankle.rotation.x = -(leg.rotation.x + knee.rotation.x) * 0.83;
-    arm.rotation.x = mix(
-      angle(k + 2, Math.sin(t * 3) * 0.054) - torso.rotation.x,
-      -0.9,
+    const pump = Math.sin(stride + 0.56) * s * speed;
+    const breath = Math.sin(t * 2.6 + s * 0.54);
+    const shoulder = angle(k + 2, 0.22 + breath * 0.055) - torso.rotation.x;
+    arm.rotation.x = mix(shoulder + 0.07 * pump, s > 0 ? -0.53 : -0.94, carry);
+    elbow.rotation.x = mix(
+      Math.min(-0.43, angle(k + 3, -0.64 + breath * 0.09)),
+      -1.25 + s * 0.17,
       carry,
     );
-    elbow.rotation.x = mix(angle(k + 3, -0.12), -0.8, carry);
-    arm.rotation.z = s * (0.14 + 0.07 * speed);
+    arm.rotation.z = s * (0.18 + 0.065 * speed + 0.09 * carry);
+    arm.rotation.y = s * (0.08 - 0.24 * carry);
+    elbow.rotation.z = -s * (0.16 + carry * (s < 0 ? 0.86 : 0.34));
+    hand.rotation.x = 0.17 + breath * 0.09 + pump * 0.22 - carry * 0.21;
+    hand.rotation.y = s * (0.21 + 0.31 * carry);
+    hand.rotation.z = -s * (0.13 + pump * 0.16);
     if (mode === "fall" || mode === "glide") {
-      arm.rotation.x = mode === "glide" ? -2.83 : 0;
+      arm.rotation.x = mode === "glide" ? -2.72 : 0;
+      elbow.rotation.x = -0.34;
       arm.rotation.z = s * (mode === "fall" ? 1.42 : 0.5);
     }
     arm.rotation.x = mix(arm.rotation.x, -2.26 + wave * s * 0.4, prone);
