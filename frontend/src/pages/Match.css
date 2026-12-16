@@ -246,6 +246,12 @@ meter:first-of-type::-webkit-meter-optimum-value {
     aspect-ratio: 1;
     transition: transform 0.09s;
   }
+  .touch .reload {
+    right: 3%;
+    bottom: 53%;
+    width: clamp(48px, 13dvh, 66px);
+    color: #d6e0ff;
+  }
   .touch .fire {
     right: 9%;
     bottom: 14%;

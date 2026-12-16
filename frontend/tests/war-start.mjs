@@ -46,6 +46,11 @@ const server = await createServer({
  for(const a of players.slice(1))a.cool=999
  window.testPhase=t=>{time=t}
  window.testFeed=()=>{recordDeath(log,players[2],players[1],time);recordDeath(log,players[3],null,time)}
+ window.testShoot=()=>{shoot(me,chest(players[1]),players[1])}
+ window.testDamage=()=>{damage(me,14);me.hurt=time;damageUntil=time+.42}
+ window.testZone=()=>{p.set(130,0,130)}
+ window.testExit=()=>{p.set(2,0,92);if(garage.active)garage.toggle(p)}
+ window.testDeath=()=>{damage(me,100);recordDeath(log,me,players[1],time)}
  window.testEnd=()=>{for(const a of players.slice(1))recordDeath(log,a,me,time)}
  renderer.setAnimationLoop(() => {`,
         );
@@ -87,6 +92,13 @@ try {
   await page.locator(".speed").waitFor();
   await page.keyboard.down("w");
   await shot("buggy");
+  await page.evaluate(() => window.testShoot());
+  await shot("shoot");
+  await page.evaluate(() => window.testDamage());
+  await shot("damage");
+  await page.evaluate(() => window.testZone());
+  await page.locator(".zone-warning").waitFor();
+  await shot("zone");
   await page.keyboard.up("w");
   await page.evaluate(() => {
     window.testPhase(14);
@@ -95,7 +107,7 @@ try {
   await page.locator(".feed div").first().waitFor();
   await shot("rain");
   assert.match(await page.locator(".feed").textContent(), /NovaAtlasStormKite/);
-  await page.locator(".enter").tap();
+  await page.evaluate(() => window.testExit());
   await page.evaluate(() => window.testPhase(37));
   await page.locator(".pulse").tap();
   await shot("night");

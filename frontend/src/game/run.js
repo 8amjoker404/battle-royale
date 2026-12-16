@@ -398,6 +398,13 @@ export async function run(
     }
     function combat(dt) {
       time += dt;
+      if (input.reload) {
+        input.reload = false;
+        if (ammo < 30 && reserve > 0 && time >= reloadUntil) {
+          reloadUntil = time + 1.65;
+          tell("Reloading");
+        }
+      }
       if (input.field) {
         if (!garage.active && time >= recharge) {
           fieldUntil = time + 3;
@@ -429,6 +436,15 @@ export async function run(
         else {
           vy = 6.6;
           audio.play("jump");
+        }
+      }
+      for (const pad of map.jumpPads || []) {
+        if (jumpHeight === 0 && hypot(pad.x - p.x, pad.z - p.z) < 3.8) {
+          vy = 11.5;
+          pad.pulse = 1;
+          tone(520);
+          tell("Jump pad");
+          break;
         }
       }
       vy -= 18 * dt;

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { ChevronsUp, Crosshair, ArrowUpFromLine } from "lucide-react";
+import { ChevronsUp, Crosshair, ArrowUpFromLine, RotateCw } from "lucide-react";
 
 export default function TouchControls({ getControls, fighting }) {
   const base = useRef(),
@@ -88,6 +88,17 @@ export default function TouchControls({ getControls, fighting }) {
             }
           >
             <ArrowUpFromLine />
+          </button>
+          <button
+            className="reload"
+            aria-label="Reload"
+            onPointerDown={(e) => {
+              press(e);
+              getControls().reload = true;
+            }}
+            onLostPointerCapture={(e) => e.currentTarget.classList.remove("pressed")}
+          >
+            <RotateCw />
           </button>
           <button
             className="fire"

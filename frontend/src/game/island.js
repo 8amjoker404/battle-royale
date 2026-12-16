@@ -172,6 +172,17 @@ export function island(scene) {
         rock,
       );
   }
+  const jumpPads = [];
+  for (const [x, z] of [[-32, -32], [32, 32], [-32, 64]]) {
+    const y = height(x, z);
+    const pad = group(land, x, y + 0.08, z);
+    part(pad, "#18384d", 0, 0, 0, 5.2, 0.14, 5.2, tube);
+    part(pad, "#55efff", 0, 0.13, 0, 4.45, 0.08, 4.45, tube);
+    part(pad, "#ffdf43", 0, 0.19, 0, 2.15, 0.09, 2.15, tube);
+    pad.children.forEach((mesh) => { mesh.material = mesh.material.clone(); });
+    jumpPads.push({ x, z, g: pad, pulse: 0 });
+  }
+
   // Coastal landmarks visible from the flight path.
   for (const [x, z] of [
     [-53, 34],
@@ -276,6 +287,7 @@ export function island(scene) {
     zone,
     ring,
     houses,
+    jumpPads,
     river,
     height,
     update(t, dt) {
