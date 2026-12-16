@@ -142,7 +142,52 @@ meter:first-of-type::-webkit-meter-optimum-value {
     border-radius: 8px;
   }
   .vitals svg,
-  .vitals meter {
+  .death-overlay {
+  left: 50%;
+  top: 22%;
+  z-index: 5;
+  transform: translateX(-50%);
+  min-width: 280px;
+  padding: 14px 24px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(90deg, transparent, #be293bdd 18%, #be293bdd 82%, transparent);
+  text-shadow: 0 2px 12px #000;
+  animation: death-in .55s ease-out both;
+  pointer-events: none;
+}
+.death-overlay span,
+.death-overlay small {
+  display: block;
+}
+.death-overlay span {
+  font-size: 34px;
+  letter-spacing: 0;
+}
+.death-overlay small {
+  margin-top: 2px;
+  color: #ffe3de;
+  font-size: 14px;
+}
+@keyframes death-in {
+  from { opacity: 0; transform: translate(-50%, 12px) scale(.96); }
+}
+.vitals.damaged {
+  animation: hp-damage .32s ease-out;
+}
+.vitals.critical meter:last-of-type::-webkit-meter-optimum-value {
+  background: #ff3448;
+}
+.vitals.critical {
+  animation: hp-critical 1s ease-in-out infinite alternate;
+}
+@keyframes hp-damage {
+  35% { box-shadow: 0 0 28px #ff344899; }
+}
+@keyframes hp-critical {
+  to { border: 1px solid #ff3448; }
+}
+.vitals meter {
     height: 17px;
   }
   .movePad {
@@ -475,6 +520,35 @@ meter:first-of-type::-webkit-meter-optimum-value {
 .feed .mine {
   color: var(--gold);
   border-color: var(--gold);
+}
+.kill-flash {
+  left: 50%;
+  top: 28%;
+  transform: translateX(-50%);
+  min-width: 220px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 3px 12px #000;
+  pointer-events: none;
+  animation: kill-in 1.8s cubic-bezier(.2,.8,.2,1) both;
+}
+.kill-flash span,
+.kill-flash strong {
+  display: block;
+}
+.kill-flash span {
+  color: var(--gold);
+  font-size: 15px;
+}
+.kill-flash strong {
+  margin-top: 2px;
+  font-size: 34px;
+}
+@keyframes kill-in {
+  0% { opacity: 0; transform: translate(-50%, 18px) scale(.84); }
+  14% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(.98); }
 }
 @keyframes notify {
   from {

@@ -57,6 +57,12 @@ export default function Match({ look, paused, pause, finish }) {
     <div className="match">
       <canvas ref={canvas} aria-label="Sunset Cay 3D" />
       <canvas ref={radar} className="radar" width="210" height="210" />
+      {hud.dead && (
+        <div className="death-overlay" role="status">
+          <span>ELIMINATED</span>
+          <small>Spectating the match</small>
+        </div>
+      )}
       {loading?.[0] === -1 ? (
         <article>
           <h2>Match unavailable</h2>
@@ -91,6 +97,12 @@ export default function Match({ look, paused, pause, finish }) {
             </button>
           ) : hud.phase === "fight" ? (
             <>
+              {hud.kill && (
+                <div className="kill-flash" role="status">
+                  <span>Eliminated</span>
+                  <strong>{hud.kill}</strong>
+                </div>
+              )}
               <MatchEvents hud={hud} getControls={c} />
               {!hud.drive && (
                 <>
@@ -98,7 +110,7 @@ export default function Match({ look, paused, pause, finish }) {
                   <div className="aim">+</div>
                 </>
               )}
-              <div className="vitals">
+              <div className={hud.damaged ? "vitals damaged" : hud.hp <= 25 ? "vitals critical" : "vitals"}>
                 <Shield />
                 <meter max="50" value={hud.armor} />
                 {hud.armor}

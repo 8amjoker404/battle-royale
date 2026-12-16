@@ -51,7 +51,7 @@ export function collapse(actor,map,source){
    mesh.material.emissive.setHex(0xff7646)
    mesh.material.emissiveIntensity=.86*(1-step(t,0,.24))
    mesh.material.userData.fade.value=step(t,1.26,1.95)
-   if(t>=1.96)g.visible=false
+   if(t>=1.96)g.visible=true
  }
 }
 
@@ -63,17 +63,36 @@ export function eliminationFX(scene,map,players,audio,fx){
      if(!a.eliminated||a.fallStarted)continue
      a.fallStarted=true
      const pose=collapse(a,map,a.fatalSource)
+     const ground=map.height(a.p.x,a.p.z)
+     const marker=new T.Group()
+     const slab=new T.Mesh(
+       new T.BoxGeometry(.62,.78,.14),
+       new T.MeshStandardMaterial({color:0x5b6470,roughness:.82,metalness:.08})
+     )
+     slab.position.y=.39
+     slab.rotation.z=Math.sign(a.i%2-.5)*.035
+     const cap=new T.Mesh(
+       new T.BoxGeometry(.76,.11,.22),
+       new T.MeshStandardMaterial({color:0x777f88,roughness:.72})
+     )
+     cap.position.y=.82
+     marker.add(slab,cap)
+     marker.position.set(a.p.x,ground,a.p.z)
+     marker.rotation.y=a.i*.73
+     marker.visible=false
+     scene.add(marker)
      const count=28,geom=new T.BufferGeometry(),vertices=new T.BufferAttribute(new Float32Array(count*3),3)
      geom.setAttribute('position',vertices)
      const sparks=new T.Points(geom,new T.PointsMaterial({color:a.i?0xffc343:0x82eaff,transparent:true,size:.086,depthWrite:false,blending:T.AdditiveBlending}))
      sparks.frustumCulled=false
      scene.add(sparks)
-     active.set(a,{pose,sparks,vertices,age:0})
+     active.set(a,{pose,sparks,vertices,marker,age:0})
    }
    for(const [a,event] of active){
-     const {pose,sparks,vertices}=event
+     const {pose,sparks,vertices,marker}=event
      const t=event.age+=dt
      pose(t)
+     if(t>=1.55)marker.visible=true
      if(t>=.91&&t-dt<.91){
        const wet=a.p.y<-.17
        fx.emit(a.p,wet,1.35)

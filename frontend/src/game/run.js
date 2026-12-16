@@ -15,6 +15,7 @@ import * as T from "three";
 import { stage, avatar, canopy, plane, part } from "./models";
 import { island } from "./island";
 import { footsteps } from "./effects.js";
+import { eliminationFX, endCamera } from "./elimination.js";
 import { tone, soundscape } from "./audio";
 const { sin, cos, hypot, atan2, random, PI } = Math;
 const V = T.Vector3;
@@ -119,11 +120,17 @@ export async function run(
       until = 0,
       lookTouch,
       mouse = false,
-      ended = false;
+      ended = false,
+      outcomeAge = 0,
+      outcome = null,
+      endStep = null,
+      killUntil = 0,
+      killedName = "";
     const motion = new Motion();
     let jumpHeight = 0,
       aimUntil = 0,
       hitUntil = 0,
+      damageUntil = 0,
       victim;
     function bodyHeight(a) {
       return a.i ? 1.2 : 1.2 - 0.44 * motion.crouch - 0.92 * motion.prone;
@@ -138,6 +145,7 @@ export async function run(
       wet = false;
     await stageFrame(71, "Preparing sound");
     audio = soundscape();
+    const elimination = eliminationFX(scene, map, players, audio, fx);
     await stageFrame(79, "Compiling lighting and water");
     ship.position.copy(p);
     positionCamera();
@@ -343,12 +351,15 @@ export async function run(
       if (b === me) {
         tone(150);
         tell("Taking fire");
+        damageUntil = time + 0.42;
       }
       if (b.hp <= 0) {
         recordDeath(log, b, a, time);
         if (a === me) {
           tone(800);
           tell("Eliminated  +1");
+          killUntil = time + 1.8;
+          killedName = callsigns[b.i];
         }
       }
     }
@@ -604,12 +615,13 @@ export async function run(
       ctx.restore();
     }
     let previousHud = "",
+      lastHud = null,
       nextRadar = 0;
     renderer.setAnimationLoop(() => {
       const now = performance.now(),
         dt = Math.min(0.08, (now - last) / 1000);
       last = now;
-      if (ended || input.paused) {
+      if (input.paused) {
         audio.pause();
         mouse = input.fire = input.tap = false;
         lookTouch = input.axis = null;
@@ -619,6 +631,14 @@ export async function run(
         return;
       }
       elapsed += dt;
+      if (ended) {
+        elimination(dt);
+        outcomeAge += dt;
+        endStep?.(outcomeAge);
+        renderer.render(scene, cam);
+        if (outcomeAge >= 2.25) finish(outcome);
+        return;
+      }
       map.update(elapsed, dt);
       objects.update(dt);
       const indoors =
@@ -629,6 +649,7 @@ export async function run(
       map.visibility = 1 - weather.wet * 0.22;
 
       fx.update(dt);
+      elimination(dt);
       audio.update(
         phase,
         Math.max(0, 1 - Math.abs(p.x - map.river(p.z)) / 15),
@@ -784,16 +805,18 @@ export async function run(
       const alive = players.filter((a) => a.hp > 0).length;
       if (me.hp <= 0 || alive === 1) {
         ended = true;
-        finish(
-          award({
-            finalEvent:
-              log.find((e) => e.victim === callsigns[0]) || log.at(-1),
-            history: log,
-            rank: me.hp > 0 ? 1 : Math.max(alive + 1, 2),
-            kills,
-            time: Math.floor(time),
-          }),
-        );
+        outcome = award({
+          finalEvent:
+            log.find((e) => e.victim === callsigns[0]) || log.at(-1),
+          history: log,
+          rank: me.hp > 0 ? 1 : Math.max(alive + 1, 2),
+          kills,
+          time: Math.floor(time),
+        });
+        endStep = endCamera(cam, me, map, me.hp > 0);
+        if (lastHud) {
+          set({ ...lastHud, hp: 0, dead: me.hp <= 0, alive: me.hp > 0 ? alive : 0 });
+        }
         return;
       }
       if (elapsed >= nextRadar) {
@@ -823,12 +846,15 @@ export async function run(
               }
             : null,
         hp: Math.ceil(me.hp),
+        damaged: time < damageUntil,
         armor: me.armor,
         radius: Math.ceil(radius),
         notice: until > time ? notice : "",
+        kill: time < killUntil ? killedName : "",
       };
       const snapshot = JSON.stringify(hud);
       if (snapshot !== previousHud) {
+        lastHud = hud;
         set(hud);
         previousHud = snapshot;
       }
