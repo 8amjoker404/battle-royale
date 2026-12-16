@@ -62,7 +62,7 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   const shot = async (name) => {
-    await page.screenshot({ path: "/tmp/outlaw-" + name + ".png" });
+    await page.screenshot({ path: "/tmp/war-start-" + name + ".png" });
     console.log(name);
   };
   await page.getByText("Continue").click();

@@ -13,11 +13,20 @@ export function decide(a, actors, map, radius, time) {
   });
   if (brain.next > time) return brain;
   brain.next = time + 0.16 + Math.random() * 0.15;
-  const range = [48, 61, 39][brain.style];
+  const range = [48, 61, 39][brain.style] * (map.visibility || 1);
+  const coordinate = radius > 60 && actors.filter((o) => o.hp > 0).length > 5;
+  const team = (id) => Math.floor((id - 1) / 3);
+  const allies = coordinate
+    ? actors.filter((o) => o !== a && o.hp > 0 && team(o.i) === team(a.i))
+    : [];
+  const report = allies.find(
+    (o) => o.brain?.reportedUntil > time && o.brain?.target?.hp > 0,
+  )?.brain;
+
   let foe,
     score = Infinity;
   for (const other of actors) {
-    if (other === a || other.hp <= 0) continue;
+    if (other === a || other.hp <= 0 || allies.includes(other)) continue;
     const d = p.distanceTo(other.p);
     if (
       d >
@@ -25,7 +34,11 @@ export function decide(a, actors, map, radius, time) {
         (other.stance === "prone" ? 0.52 : other.stance === "crouch" ? 0.8 : 1)
     )
       continue;
-    const cost = d + other.hp * 0.06 - (other === a.attacker ? 8 : 0);
+    const cost =
+      d -
+      (other === report?.target ? 11 : 0) +
+      other.hp * 0.06 -
+      (other === a.attacker ? 8 : 0);
     if (cost < score && map.clear(eye(p), eye(other.p))) {
       score = cost;
       foe = other;
@@ -33,6 +46,7 @@ export function decide(a, actors, map, radius, time) {
   }
   brain.target = foe;
   if (foe) {
+    brain.reportedUntil = time + 1.8;
     brain.last = foe.p.clone();
     brain.forget = time + 3.5;
   }
@@ -66,6 +80,11 @@ export function decide(a, actors, map, radius, time) {
         style = "cover";
       }
     }
+  }
+  if (!goal && !foe && report && report.last.distanceTo(p) < 55) {
+    goal = report.last.clone();
+    goal.x += (brain.style - 1) * 7;
+    style = "support";
   }
   if (!goal && !foe) {
     if (a.hp < 70) consumeItem(a, "med");
@@ -101,7 +120,9 @@ export function decide(a, actors, map, radius, time) {
   }
   let angle = Math.atan2(goal.x - p.x, goal.z - p.z);
   brain.facing = foe ? Math.atan2(foe.p.x - p.x, foe.p.z - p.z) : angle;
-  if (style === "engage") {
+  if (style === "engage" && report?.target === foe && brain.style !== 1) {
+    angle += (brain.style - 1) * 0.93;
+  } else if (style === "engage") {
     const d = foe.p.distanceTo(p),
       preferred = [12, 27, 19][brain.style];
     if (d < preferred + 6)

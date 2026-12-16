@@ -50,7 +50,7 @@ assert(map.height(map.river(36), 36) < 0);
 assert.equal(map.height(map.river(64), 64), 0);
 for (const female of [true, false]) {
   const model = avatar(scene, { female, hair: 0, body: 0, legs: 0 });
-  assert.equal(model.mesh.skeleton.bones.length, 16);
+  assert.equal(model.mesh.skeleton.bones.length, 23);
   for (const [prone, crouch] of [
     [0, 0],
     [1, 0],

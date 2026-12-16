@@ -1,3 +1,4 @@
+import { level } from "./game/career";
 import { useState, useEffect } from "react";
 import { RotateCw, Maximize } from "lucide-react";
 import Lobby from "./pages/Lobby";
@@ -74,6 +75,26 @@ export default function App() {
           <p>
             {screen.kills} kills · {screen.time}s survived
           </p>
+          <div className="summary">
+            {screen.finalEvent && (
+              <div>
+                {screen.finalEvent.killer} eliminated {screen.finalEvent.victim}
+              </div>
+            )}
+            <em>
+              +{screen.gained} XP · Level {level(screen.total)}
+            </em>
+            {screen.history.length > 1 && (
+              <details>
+                <summary>Match log</summary>
+                {screen.history.map((e) => (
+                  <div key={e.id}>
+                    {Math.floor(e.time)}s · {e.killer} eliminated {e.victim}
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
           <button className="primary" onClick={start}>
             Play again
           </button>
@@ -97,6 +118,11 @@ export default function App() {
             Drag the left stick farther to sprint. Swipe right-side space to
             look, drag Fire to aim while shooting, and tap the up arrow to hop.
           </p>
+          <p>
+            F activates a three-second shield. Press E by a yellow map marker to
+            drive. Steer with movement controls, brake with Space and exit with
+            E. Mobile players can tap Drive or Exit.
+          </p>
           <button className="primary" onClick={() => pause(false)}>
             {playing ? "Resume" : "Got it"}
           </button>
@@ -113,7 +139,7 @@ export default function App() {
           <h2>Turn your phone</h2>
           <p>
             Rotate to landscape{" "}
-            {playing ? "to resume the match" : "to play Outlaw"}.
+            {playing ? "to resume the match" : "to play War Start"}.
           </p>
           {document.fullscreenEnabled && (
             <button onClick={landscape}>

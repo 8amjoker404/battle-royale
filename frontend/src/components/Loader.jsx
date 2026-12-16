@@ -5,7 +5,7 @@ export default function Loader({ status }) {
     <div className="deploy" role="status">
       <strong>
         <Skull />
-        OUTLAW
+        WAR START
       </strong>
       <div className="flightPath">
         <Plane size={55} />

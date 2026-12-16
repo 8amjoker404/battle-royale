@@ -1,3 +1,6 @@
+import { award, recordDeath, callsigns } from "./career.js";
+import { climate } from "./weather.js";
+import { fleet, scenery } from "./objects.js";
 import {
   inventory,
   collect,
@@ -47,6 +50,24 @@ export async function run(
     await stageFrame(14, "Building the island");
     const map = island(scene),
       fx = footsteps(scene);
+    const climateStep = climate(scene, sun),
+      objects = scenery(scene, map),
+      garage = fleet(scene, map, objects);
+    const log = [];
+    let weather = { wet: 0, label: "Clear · Day" },
+      fieldUntil = 0,
+      recharge = 0;
+    const field = new T.Mesh(
+      new T.SphereGeometry(1.43, 20, 14),
+      new T.MeshBasicMaterial({
+        color: 0x53faff,
+        transparent: true,
+        opacity: 0.21,
+        depthWrite: false,
+      }),
+    );
+    field.visible = false;
+    scene.add(field);
     await stageFrame(35, "Preparing the squad");
 
     const ctx = radar.getContext("2d"),
@@ -58,7 +79,9 @@ export async function run(
 
       const model = avatar(
         scene,
-        i ? { ...look, body: 1, hair: i % 4, female: i % 2 } : look,
+        i
+          ? { ...look, body: 1, hair: i % 4, female: i % 2, outfit: i % 5 }
+          : look,
         !!i,
       );
       const p = model.g.position;
@@ -87,7 +110,6 @@ export async function run(
     let phase = "flight",
       elapsed = 0,
       time = 0,
-      kills = 0,
       radius = 134,
       yaw = 0,
       pitch = -0.1,
@@ -146,6 +168,8 @@ export async function run(
       if (e.code.startsWith("Arrow")) e.preventDefault();
       keys.add(e.code);
       if (phase === "fight" && !e.repeat) {
+        if (e.code === "KeyE") input.drive = true;
+        if (e.code === "KeyF") input.field = true;
         if (e.code === "KeyC") input.stance = "crouch";
         if (e.code === "KeyZ") input.stance = "prone";
         if (e.code === "Digit1") input.use = "med";
@@ -196,7 +220,12 @@ export async function run(
     function positionCamera() {
       cam.near = phase === "fight" ? 0.045 : Math.max(0.15, p.y * 0.024);
       cam.updateProjectionMatrix();
-      if (phase === "flight") {
+      if (garage.active) {
+        const x = p.x - sin(yaw) * 7,
+          z = p.z + cos(yaw) * 7;
+        cam.position.set(x, Math.max(p.y + 4.07, map.height(x, z) + 2.5), z);
+        cam.lookAt(p.x + sin(yaw) * 3, p.y + 1.35, p.z - cos(yaw) * 3);
+      } else if (phase === "flight") {
         cam.position
           .copy(p)
           .add(
@@ -272,6 +301,8 @@ export async function run(
     }
     const traces = [];
     function shoot(a, end, b) {
+      const anim = a === me ? motion : a.brain.motion;
+      anim.kick = 1;
       const origin = chest(a);
       if (!map.clear(origin, end)) return;
       const line = part(
@@ -296,7 +327,13 @@ export async function run(
             Math.max(1, distance),
         );
       if (!b || b.hp <= 0) return;
+      if (b === me && field.visible) {
+        tone(480);
+        return;
+      }
       damage(b, a.i ? 9 : playerDamage);
+      b.hurt = time;
+      b.mesh.material.emissive.setHex(0xff5844);
       b.attacker = a;
       if (a === me) {
         audio.play("hit");
@@ -308,9 +345,8 @@ export async function run(
         tell("Taking fire");
       }
       if (b.hp <= 0) {
-        b.g.visible = b.bar.visible = false;
+        recordDeath(log, b, a, time);
         if (a === me) {
-          kills++;
           tone(800);
           tell("Eliminated  +1");
         }
@@ -318,6 +354,23 @@ export async function run(
     }
     function combat(dt) {
       time += dt;
+      if (input.field) {
+        if (!garage.active && time >= recharge) {
+          fieldUntil = time + 3;
+          recharge = time + 26;
+          tone(820);
+          tell("Pulse shield active");
+        }
+        input.field = false;
+      }
+      field.visible = time < fieldUntil && !garage.active;
+      field.position.copy(p);
+      field.position.y += 1;
+      if (garage.active) {
+        input.jump = false;
+        input.tap = false;
+      }
+
       cam.fov = T.MathUtils.damp(
         cam.fov,
         58 + Math.max(0, motion.speed - 6) * 1.3,
@@ -349,9 +402,10 @@ export async function run(
       const inWater = terrain < -0.19 && !jumpHeight;
       const landing = motion.impact > 0.99;
       if (
-        (stride !== lastStep && motion.speed > 0.5 && !jumpHeight) ||
-        landing ||
-        (inWater && !wet)
+        !garage.active &&
+        ((stride !== lastStep && motion.speed > 0.5 && !jumpHeight) ||
+          landing ||
+          (inWater && !wet))
       ) {
         const inside = map.houses.some(
           (h) => Math.abs(h.x - p.x) < 5 && Math.abs(h.z - p.z) < 4,
@@ -409,13 +463,24 @@ export async function run(
         const outside = hypot(q.x, q.z) > radius;
         if (outside || !radius) a.hp -= dt * (radius ? 10 : 60);
         if (a.hp <= 0) {
-          a.g.visible = a.bar.visible = false;
+          recordDeath(log, a, null, time);
           continue;
         }
         a.cool -= dt;
+        const flinch = Math.max(0, 1 - (time - (a.hurt ?? -1)) * 6);
+        a.mesh.material.emissiveIntensity = flinch * 0.72;
+        const pose = a.i ? a.brain?.motion : motion;
+        if (pose) {
+          pose.flinch = flinch;
+          pose.kick = Math.max(0, (pose.kick || 0) - dt * 7);
+        }
         if (a === me) {
           if (outside) tell("Outside zone");
-          if ((mouse || input.fire || input.tap) && a.cool <= 0) {
+          if (
+            !garage.active &&
+            (mouse || input.fire || input.tap) &&
+            a.cool <= 0
+          ) {
             input.tap = false;
             a.cool = 0.235;
             aimUntil = time + 0.45;
@@ -436,7 +501,26 @@ export async function run(
                 best = d;
               }
             }
-            shoot(a, target ? chest(target) : ray.at(best, new V()), target);
+            let cover;
+            const point = new V();
+            for (const b of objects.barriers) {
+              if (!b.hp || !ray.intersectBox(b.box, point)) continue;
+              const dist = cam.position.distanceTo(point);
+              if (dist < best) {
+                cover = b;
+                best = dist;
+              }
+            }
+            if (cover) {
+              const impact = ray.at(best, new V());
+              if (map.clear(chest(a), impact.clone().lerp(chest(a), 0.03))) {
+                objects.breakWood(cover, 1);
+                tell(cover.hp ? "Cover damaged" : "Cover broken");
+                audio.play("wood");
+              }
+              shoot(a, impact.lerp(chest(a), 0.03), null);
+            } else
+              shoot(a, target ? chest(target) : ray.at(best, new V()), target);
           }
         } else {
           const brain = decide(a, players, map, radius, time);
@@ -506,6 +590,8 @@ export async function run(
       for (const a of players)
         if (a.hp > 0 && a.i && a.p.distanceTo(p) < 50)
           circle(a.p.x, a.p.z, 4, "#ff3838");
+      for (const car of garage.cars)
+        circle(car.g.position.x, car.g.position.z, 4.3, "#ffdb35");
       ctx.translate(p.x, p.z);
       ctx.rotate(yaw);
       ctx.fillStyle = "#ffed35";
@@ -528,18 +614,28 @@ export async function run(
         mouse = input.fire = input.tap = false;
         lookTouch = input.axis = null;
         input.pan = input.tilt = 0;
-        input.jump = false;
+        input.jump = input.brake = input.drive = input.field = false;
         keys.clear();
         return;
       }
       elapsed += dt;
       map.update(elapsed, dt);
+      objects.update(dt);
+      const indoors =
+        map.houses.some(
+          (h) => Math.abs(p.x - h.x) < 5 && Math.abs(p.z - h.z) < 4,
+        ) && p.y < 4;
+      weather = climateStep(time, dt, p, indoors);
+      map.visibility = 1 - weather.wet * 0.22;
+
       fx.update(dt);
       audio.update(
         phase,
         Math.max(0, 1 - Math.abs(p.x - map.river(p.z)) / 15),
         Math.max(0, p.y - jumpHeight),
         elapsed,
+        weather.wet * (indoors ? 0.24 : 1),
+        garage.active?.speed,
       );
       yaw += (input.pan || 0) * 0.006;
       pitch = T.MathUtils.clamp(pitch - (input.tilt || 0) * 0.004, -0.73, 0.43);
@@ -547,7 +643,30 @@ export async function run(
       const axis = { ...direction(keys, input.axis) };
       const startX = p.x,
         startZ = p.z;
-      if (phase === "flight") {
+      if (input.drive && phase === "fight" && !jumpHeight) {
+        const was = garage.active;
+        const now = garage.toggle(p);
+        if (now && was) tell("Exit blocked");
+        else if (now || was) {
+          motion.vx = motion.vz = motion.speed = 0;
+          me.stance = "stand";
+          pitch = -0.08;
+          tone(now ? 310 : 410);
+          if (now) document.exitPointerLock?.();
+        }
+      }
+      input.drive = false;
+      if (garage.active) {
+        garage.drive(
+          dt,
+          axis,
+          p,
+          weather.wet,
+          keys.has("Space") || input.brake,
+        );
+        yaw = garage.active.yaw;
+        input.stance = null;
+      } else if (phase === "flight") {
         p.z -= dt * 17;
         ship.position.copy(p);
         ship.rotation.z = 0.05 * sin(elapsed);
@@ -651,7 +770,7 @@ export async function run(
       wing.rotation.y = -yaw;
       wing.visible = phase === "glide";
       ship.visible = phase === "flight";
-      me.g.visible = !ship.visible;
+      me.g.visible = !ship.visible && !garage.active;
       me.bar.visible = false;
       if (phase === "fight") combat(dt);
       else positionCamera();
@@ -661,14 +780,20 @@ export async function run(
       for (const a of players) {
         if (phase !== "fight") a.bar.visible = false;
       }
+      const kills = log.filter((e) => e.killer === callsigns[0]).length;
       const alive = players.filter((a) => a.hp > 0).length;
       if (me.hp <= 0 || alive === 1) {
         ended = true;
-        finish({
-          rank: me.hp > 0 ? 1 : Math.max(alive + 1, 2),
-          kills,
-          time: Math.floor(time),
-        });
+        finish(
+          award({
+            finalEvent:
+              log.find((e) => e.victim === callsigns[0]) || log.at(-1),
+            history: log,
+            rank: me.hp > 0 ? 1 : Math.max(alive + 1, 2),
+            kills,
+            time: Math.floor(time),
+          }),
+        );
         return;
       }
       if (elapsed >= nextRadar) {
@@ -676,6 +801,13 @@ export async function run(
         nextRadar = elapsed + 0.05;
       }
       const hud = {
+        feed: log.filter((e) => time - e.time < 6).slice(-4),
+        climate: weather.label,
+        drive: !!garage.active,
+        canDrive: phase === "fight" && !!garage.nearby(p),
+        speed: Math.round(Math.abs(garage.active?.speed || 0) * 3.6),
+        cooldown: Math.max(0, Math.ceil(recharge - time)),
+        protected: field.visible,
         phase,
         alive,
         kills,
@@ -684,7 +816,11 @@ export async function run(
         bag: { ...me.bag },
         hit:
           time < hitUntil && victim
-            ? { hp: Math.ceil(victim.hp), armor: victim.armor }
+            ? {
+                name: callsigns[victim.i],
+                hp: Math.ceil(victim.hp),
+                armor: victim.armor,
+              }
             : null,
         hp: Math.ceil(me.hp),
         armor: me.armor,
@@ -697,7 +833,7 @@ export async function run(
         previousHud = snapshot;
       }
       sun.target.position.set(p.x, 0, p.z);
-      sun.position.set(p.x + 24, 42, p.z + 19);
+
       renderer.render(scene, cam);
     });
     return release;

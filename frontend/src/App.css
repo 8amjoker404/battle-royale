@@ -383,3 +383,98 @@ main {
     min-height: 38px;
   }
 }
+.career {
+  position: absolute;
+  right: 5%;
+  top: 18%;
+  width: min(22vw, 260px);
+  z-index: 1;
+  font: 700 18px "Barlow Condensed";
+  letter-spacing: 0.05em;
+}
+.career output {
+  float: right;
+  font-size: 0.85em;
+}
+.career progress {
+  width: 100%;
+  accent-color: var(--gold);
+  height: 12px;
+}
+.skins {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.skins button {
+  font-size: 17px;
+  justify-content: flex-start;
+  padding: 7px 12px;
+}
+.skins output {
+  margin-left: auto;
+}
+.skins button:disabled {
+  opacity: 0.68;
+  cursor: default;
+  transform: none;
+}
+.skins b {
+  border-color: #fff9;
+}
+.chosen {
+  text-transform: uppercase;
+  font-size: 15px;
+}
+.summary {
+  display: grid;
+  gap: 6px;
+}
+@media (max-height: 600px) {
+  .career {
+    top: 16%;
+    font-size: 14px;
+    width: 23vw;
+  }
+  .skins {
+    gap: 3px;
+    margin-top: 3px;
+  }
+  .skins button {
+    font-size: 14px;
+    padding: 3px 7px;
+    gap: 5px;
+    box-shadow: none;
+  }
+  .skins b {
+    width: 12px;
+    height: 12px;
+  }
+  .hint {
+    display: none;
+  }
+}
+@media (max-height: 355px) {
+  .skins {
+    grid-template-columns: 1fr 1fr;
+  }
+  .career {
+    width: 30vw;
+  }
+  .skins b {
+    display: none;
+  }
+  .skins button {
+    font-size: 12px;
+  }
+}
+.summary details {
+  max-height: 22vh;
+  overflow: auto;
+  touch-action: pan-y;
+  font-size: 15px;
+}
+.summary summary {
+  cursor: pointer;
+  color: #8beaff;
+}

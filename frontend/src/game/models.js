@@ -1,3 +1,4 @@
+import { outfits } from "./career.js";
 import { joint, bindBody, animate } from "./rig.js";
 import * as T from "three";
 const cube = new T.BoxGeometry(),
@@ -111,13 +112,18 @@ export const palettes = [
   ["#ff5929", "#00bba9", "#6444ee", "#ef3677"],
   ["#202845", "#396da4", "#385545", "#723994"],
 ];
-export function avatar(parent, { female, hair, body, legs }, bot = false) {
+export function avatar(
+  parent,
+  { female, hair, body, legs, outfit = 0 },
+  bot = false,
+) {
+  const kit = outfits[outfit] || outfits[0];
   const g = group(parent),
     skin = "#c97951",
     dark = "#191a34",
     white = "#fff6de",
-    j = bot ? "#dc2640" : palettes[1][body],
-    pant = palettes[2][legs],
+    j = bot ? "#dc2640" : kit.base || palettes[1][body],
+    pant = kit.legs || palettes[2][legs],
     locks = palettes[0][hair];
   const hips = joint(g, "hips", 0, 0.93),
     torso = joint(hips, "spine", 0, 0.01),
@@ -132,6 +138,21 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
   part(torso, dark, 0, 0.3, -0.216, 0.39, 0.46, 0.18);
   part(torso, j, 0, 0.28, -0.32, 0.31, 0.24, 0.05);
   part(torso, white, 0, 0.28, -0.35, 0.2, 0.045, 0.02);
+  const trim = kit.trim || white;
+  for (const s of [-1, 1]) {
+    part(torso, dark, s * 0.162, 0.366, 0.15, 0.066, 0.42, 0.099).rotation.z =
+      -s * 0.16;
+    part(torso, trim, s * 0.17, 0.37, 0.207, 0.067, 0.052, 0.021);
+    part(torso, dark, s * 0.162, 0.155, 0.163, 0.142, 0.14, 0.106);
+    part(torso, trim, s * 0.162, 0.165, 0.222, 0.09, 0.024, 0.022);
+    part(hips, dark, s * 0.25, 0.017, 0, 0.113, 0.13, 0.22);
+  }
+  if (kit.trim) {
+    part(torso, trim, 0, 0.5, -0.316, 0.32, 0.077, 0.043);
+    part(torso, trim, 0, 0.58, 0.06, 0.565, 0.137, 0.42, ball);
+    part(head, trim, 0, 0.165, 0, 0.675, 0.081, 0.585, tube);
+  }
+  part(head, skin, 0, -0.044, 0.267, 0.056, 0.062, 0.059, ball);
   part(head, skin, 0, 0.025, 0, 0.62, 0.65, 0.56, ball);
   part(head, locks, 0, 0.13, -0.066, 0.67, 0.61, 0.59, ball);
   if (female) {
@@ -170,25 +191,24 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
       tuft.rotation.z = -0.64;
       tuft.rotation.x = i * 0.28;
     }
-  part(head, dark, 0, -0.108, 0.251, 0.103, 0.017, 0.02, ball).rotation.z =
-    0.11;
+  const mouth = joint(head, "mouth", 0, -0.111, 0.252);
+  part(mouth, dark, 0, 0, 0, 0.11, 0.022, 0.026, ball);
+  const eyes = [];
+
   const limbs = [];
   for (const s of [-1, 1]) {
     part(head, skin, s * 0.3, 0, 0, 0.108, 0.14, 0.08, ball);
-    part(head, white, s * 0.122, 0.02, 0.251, 0.132, 0.122, 0.052, ball);
-    part(head, dark, s * 0.119, 0.022, 0.277, 0.078, 0.111, 0.025, ball);
-    part(head, white, s * 0.108, 0.05, 0.29, 0.02, 0.024, 0.01, ball);
-    part(
-      head,
-      locks,
-      s * 0.127,
-      0.104,
-      0.251,
-      0.16,
-      0.035,
-      0.043,
-      ball,
-    ).rotation.z = s * 0.2;
+    const eye = joint(head, "eye" + s, s * 0.121, 0.02, 0.25);
+    const pupil = joint(eye, "pupil" + s, 0, 0, 0.029);
+    const brow = joint(head, "brow" + s, s * 0.127, 0.106, 0.251);
+    eyes.push({ eye, pupil, brow, s });
+    part(eye, white, 0, 0, 0, 0.14, 0.13, 0.055, ball);
+    part(pupil, "#593943", 0, 0, 0, 0.092, 0.116, 0.024, ball);
+    part(pupil, dark, 0, 0, 0.012, 0.066, 0.093, 0.018, ball);
+    part(pupil, white, -0.013, 0.028, 0.025, 0.027, 0.028, 0.009, ball);
+    part(brow, locks, 0, 0, 0, 0.16, 0.035, 0.043, ball);
+    part(head, dark, s * 0.305, 0.026, -0.013, 0.075, 0.177, 0.154, ball);
+    part(head, trim, s * 0.342, 0.025, -0.013, 0.022, 0.097, 0.094, ball);
     const leg = joint(hips, "thigh" + s, s * 0.144),
       arm = joint(torso, "arm" + s, s * (female ? 0.286 : 0.335), 0.47);
     part(leg, pant, 0, -0.24, 0, 0.27, 0.62, 0.32, ball);
@@ -201,7 +221,7 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
     part(ankle, dark, 0, 0, 0.06, 0.253, 0.208, 0.399, ball);
     part(ankle, j, 0, 0.026, 0.169, 0.17, 0.055, 0.12);
     part(arm, j, 0, -0.133, 0, 0.252, 0.4, 0.29, ball);
-    part(arm, white, 0, -0.224, 0, 0.235, 0.063, 0.253, tube);
+    part(arm, trim, 0, -0.224, 0, 0.235, 0.063, 0.253, tube);
     const elbow = joint(arm, "forearm" + s, 0, -0.294),
       hand = joint(elbow, "hand" + s, 0, -0.281);
     part(elbow, skin, 0, -0.112, 0.032, 0.172, 0.42, 0.19, ball);
@@ -229,8 +249,10 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
   part(blaster, "#32dbff", 0, 0.05, 0.17, 0.15, 0.052, 0.44);
   part(blaster, dark, 0, 0, 0.54, 0.08, 0.085, 0.25);
   blaster.visible = false;
-  const rig = { hips, torso, head, limbs, blaster };
-  return { g, mesh, pose: (...args) => animate(rig, ...args) };
+  const glow = part(blaster, "#9effff", 0, 0, 0.71, 0.21, 0.21, 0.29, ball);
+  glow.material = new T.MeshBasicMaterial({ color: "#9dffff" });
+  const rig = { hips, torso, head, limbs, blaster, eyes, mouth, glow };
+  return { g, mesh, rig, pose: (...args) => animate(rig, ...args) };
 }
 export function plane(parent) {
   const g = group(parent),

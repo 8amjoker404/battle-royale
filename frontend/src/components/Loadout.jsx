@@ -58,7 +58,7 @@ export default function Loadout({ hud, getControls }) {
         <div className="impact">
           {hud.hit.hp > 0 ? (
             <>
-              {hud.hit.hp} HP{" "}
+              {hud.hit.name} · {hud.hit.hp} HP{" "}
               {hud.hit.armor > 0 ? " + " + hud.hit.armor + " shield" : ""}
               <meter max="100" value={hud.hit.hp} />
             </>

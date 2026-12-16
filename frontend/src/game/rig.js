@@ -45,6 +45,20 @@ export function bindBody(root) {
     mergeGeometries(buffers),
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 }),
   );
+  // Dither in screen space to dissolve the skinned surface without transparent sorting.
+  const fade=mesh.material.userData.fade={value:0}
+  mesh.material.onBeforeCompile=shader=>{
+    shader.uniforms.departure=fade
+    shader.fragmentShader='uniform float departure;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      if(departure>0.){
+        vec2 cell=floor(gl_FragCoord.xy/3.);
+        float threshold=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
+        if(threshold<departure)discard;
+        outgoingLight+=vec3(1.,.51,.12)*(1.-smoothstep(0.,.21,threshold-departure));
+      }
+      #include <opaque_fragment>
+    `)
+  }
   root.add(mesh);
   mesh.bind(new T.Skeleton(bones));
   mesh.castShadow = mesh.receiveShadow = true;
@@ -62,7 +76,7 @@ function sample(data, start, count, phase, k) {
   );
 }
 export function animate(
-  { hips, torso, head, blaster, limbs },
+  { hips, torso, head, blaster, limbs, eyes, mouth, glow },
   t,
   mode,
   speed = 0,
@@ -113,11 +127,28 @@ export function animate(
   torso.rotation.y = -wave * 0.18;
   torso.rotation.z = side * speed * 0.15;
   head.rotation.x = -torso.rotation.x * 0.75 - prone * 1.12;
+  const kick = motion?.kick || 0,
+    flinch = motion?.flinch || 0;
+  const blink = Math.max(0, 1 - Math.abs((t % 3.65) - 1.8) * 11);
+  for (const { eye, pupil, brow, s } of eyes) {
+    eye.scale.y = Math.max(0.045, 1 - blink - flinch * 0.72);
+    pupil.position.x = 0.016 * Math.sin(t * 1.27);
+    brow.rotation.z = s * (0.13 + (motion?.aim || 0) * 0.17 + flinch * 0.25);
+    brow.position.y =
+      0.109 + 0.012 * Math.sin(t * 2 + s * 0.25) + flinch * 0.027;
+  }
+  head.rotation.y = 0.098 * Math.sin(t * 1.15) * (1 - speed);
+  head.rotation.x += flinch * 0.2;
+  mouth.scale.y = 1 + flinch * 2.4 + speed * (1 + Math.sin(t * 6)) * 0.67;
+  mouth.rotation.z = 0.09 * Math.sin(t * 1.9);
+  torso.rotation.x -= kick * 0.09 + flinch * 0.16;
+  glow.visible = kick > 0.38;
   blaster.visible = fight;
   const carry = Math.max(motion?.aim ?? (fight ? 1 : 0), prone, crouch * 0.4);
   blaster.position.set(0.237, 0.31, mix(-0.31, 0.38, carry));
   blaster.rotation.x = (1 - carry) * 1.55 - prone * 1.46;
   if (prone > 0.5) blaster.position.set(0.24, 0.87, 0.02);
+  blaster.rotation.x -= kick * 0.16;
   for (const { leg, knee, ankle, arm, elbow, hand, s } of limbs) {
     const k = s === 1 ? 1 : 5;
     const bend = angle(k + 1, 0.06);
@@ -150,6 +181,7 @@ export function animate(
     arm.rotation.z = s * (0.18 + 0.065 * speed + 0.09 * carry);
     arm.rotation.y = s * (0.08 - 0.24 * carry);
     elbow.rotation.z = -s * (0.16 + carry * (s < 0 ? 0.86 : 0.34));
+    elbow.rotation.x -= kick * 0.22;
     hand.rotation.x = 0.17 + breath * 0.09 + pump * 0.22 - carry * 0.21;
     hand.rotation.y = s * (0.21 + 0.31 * carry);
     hand.rotation.z = -s * (0.13 + pump * 0.16);

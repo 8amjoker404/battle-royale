@@ -1,3 +1,4 @@
+import MatchEvents from "../components/MatchEvents";
 import Loader from "../components/Loader";
 import Loadout from "../components/Loadout";
 import TouchControls from "../components/TouchControls";
@@ -90,8 +91,13 @@ export default function Match({ look, paused, pause, finish }) {
             </button>
           ) : hud.phase === "fight" ? (
             <>
-              <Loadout hud={hud} getControls={c} />
-              <div className="aim">+</div>
+              <MatchEvents hud={hud} getControls={c} />
+              {!hud.drive && (
+                <>
+                  <Loadout hud={hud} getControls={c} />
+                  <div className="aim">+</div>
+                </>
+              )}
               <div className="vitals">
                 <Shield />
                 <meter max="50" value={hud.armor} />
@@ -103,14 +109,19 @@ export default function Match({ look, paused, pause, finish }) {
             </>
           ) : null}
           {!paused && hud.phase !== "flight" && (
-            <TouchControls getControls={c} fighting={hud.phase === "fight"} />
+            <TouchControls
+              getControls={c}
+              fighting={hud.phase === "fight" && !hud.drive}
+            />
           )}
           <div className="guide">
-            {hud.phase === "flight"
-              ? "SPACE  /  JUMP"
-              : hud.phase === "fight"
-                ? "C  CROUCH    •    Z  PRONE    •    1  HEAL    •    2  SHIELD"
-                : "WASD OR ARROWS  /  STEER"}
+            {hud.drive
+              ? "WASD / ARROWS    •    SPACE BRAKE    •    E EXIT"
+              : hud.phase === "flight"
+                ? "SPACE  /  JUMP"
+                : hud.phase === "fight"
+                  ? "C  CROUCH    •    Z  PRONE    •    1  HEAL    •    2  SHIELD"
+                  : "WASD OR ARROWS  /  STEER"}
           </div>
         </>
       )}

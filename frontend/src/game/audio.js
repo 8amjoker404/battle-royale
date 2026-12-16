@@ -64,6 +64,8 @@ export function soundscape() {
     if (duration) src.stop(now + duration + 0.01);
     return gain.gain;
   }
+  const rain = voice(3650, 0, 0),
+    motor = voice(103, 0, 0, "triangle");
   const air = voice(510, 0, 0),
     water = voice(2200, 0, 0),
     engine = voice(78, 0, 0, "triangle"),
@@ -108,8 +110,19 @@ export function soundscape() {
         break;
     }
   }
-  function update(phase, nearWater, elevation, t) {
+  function update(phase, nearWater, elevation, t, wet = 0, speed) {
     const now = ctx.currentTime;
+    rain.setTargetAtTime(wet * 0.12, now, 0.1);
+    motor.setTargetAtTime(
+      speed === undefined ? 0 : 0.042 + 0.004 * Math.abs(speed),
+      now,
+      0.085,
+    );
+    loops[1].frequency.setTargetAtTime(
+      70 + Math.abs(speed || 0) * 5,
+      now,
+      0.11,
+    );
     bus.gain.setTargetAtTime(0.65, now, 0.04);
     air.setTargetAtTime(
       (phase === "fall"
