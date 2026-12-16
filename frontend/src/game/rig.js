@@ -1,0 +1,85 @@
+import * as T from 'three'
+import clips from './capture.json' with {type:'json'}
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+export function joint(parent,name,x=0,y=0,z=0){
+ const bone=new T.Bone()
+ bone.name=name;bone.position.set(x,y,z);parent.add(bone)
+ return bone
+}
+// Bind the separate outfit pieces in rest space, retaining one draw call per actor.
+export function bindBody(root){
+ root.updateMatrixWorld(true)
+ const bones=[],pieces=[]
+ root.traverse(o=>{if(o.isBone)bones.push(o);if(o.isMesh)pieces.push(o)})
+ const buffers=pieces.map(o=>{
+ const geo=o.geometry.clone().applyMatrix4(o.matrixWorld)
+ if(!geo.index)geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i))
+ const n=geo.attributes.position.count,colors=new Float32Array(n*3),ids=new Uint16Array(n*4),weights=new Float32Array(n*4)
+ const index=bones.indexOf(o.parent)
+ if(index<0)throw Error('Unbound avatar part')
+ for(let i=0;i<n;i++){
+ o.material.color.toArray(colors,i*3)
+ ids[i*4]=index;weights[i*4]=1
+ }
+ geo.setAttribute('color',new T.BufferAttribute(colors,3))
+ geo.setAttribute('skinIndex',new T.BufferAttribute(ids,4))
+ geo.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+ o.removeFromParent()
+ return geo
+ })
+ const mesh=new T.SkinnedMesh(mergeGeometries(buffers),new T.MeshStandardMaterial({vertexColors:true,roughness:.84}))
+ root.add(mesh);mesh.bind(new T.Skeleton(bones))
+ mesh.castShadow=mesh.receiveShadow=true
+ mesh.frustumCulled=false
+ return mesh
+}
+const mix=T.MathUtils.lerp
+// CMU 07_01 and 09_01 use different stride lengths. Align the same footfall.
+function sample(data,start,count,phase,k){
+ const i=phase*count
+ return mix(data[start+Math.floor(i)][k],data[start+((Math.floor(i)+1)%count)][k],i%1)
+}
+export function animate({hips,torso,head,blaster,limbs},t,mode,speed=0,motion){
+ const fight=mode==='fight',stride=motion?.stride??t*9,side=motion?.side??0,forward=motion?.forward??1
+ const phase=((stride/(Math.PI*2))%1+1)%1
+ const run=T.MathUtils.smoothstep(motion?.speed??speed*6,2.7,6.5)
+ const wave=Math.sin(stride)*speed
+ const crouch=motion?.crouch||0,prone=motion?.prone||0,impact=motion?.impact||0
+ const jump=motion?.jump??-1
+ const weight=jump<0?0:Math.min(1,jump*7,(1-jump)*7)
+ const gait=k=>mix(sample(clips.walk,26,134,phase,k),sample(clips.run,39,91,phase,k),run)
+ const angle=(k,rest)=>mix(mix(rest,gait(k),speed),clips.jump[Math.round(121+Math.max(0,jump)*67)][k],weight)
+ const drop=crouch*.32+impact*.115
+ hips.position.y=mix(.93-drop+speed*(gait(0)-mix(16.7,18.1,run))*.055,.245,prone)
+ hips.rotation.x=prone*1.5
+ hips.rotation.y=wave*.08
+ torso.position.y=.01+Math.sin(t*3)*.012
+ torso.rotation.x=(fight?.05+speed*.1*forward+impact*.17+crouch*.26:0)*(1-prone)
+ torso.rotation.y=-wave*.18
+ torso.rotation.z=side*speed*.15
+ head.rotation.x=-torso.rotation.x*.75-prone*1.12
+ blaster.visible=fight
+ const carry=motion?.aim??(fight?1:0)
+ blaster.position.set(.237,.31,mix(-.31,.38,carry))
+ blaster.rotation.x=(1-carry)*1.55-prone*1.46
+ if(prone>.5)blaster.position.set(.24,.87,.02)
+ for(const {leg,knee,ankle,arm,elbow,s} of limbs){
+ const k=s===1?1:5
+ const bend=angle(k+1,.06)
+ const swing=angle(k,0)
+ leg.rotation.x=mix(swing+(forward-1)*(swing+bend*.46)*speed-crouch*.86-impact*.5,.12+wave*s*.33,prone)
+ leg.rotation.z=s*.052-wave*s*side*.56+prone*s*.16
+ knee.rotation.x=mix(bend+crouch*1.62+impact*.98,.2+Math.max(0,wave*s)*.61,prone)
+ ankle.rotation.x=-(leg.rotation.x+knee.rotation.x)*.83
+ arm.rotation.x=mix(angle(k+2,Math.sin(t*3)*.054)-torso.rotation.x,-.9,carry)
+ elbow.rotation.x=mix(angle(k+3,-.12),-.8,carry)
+ arm.rotation.z=s*(.14+.07*speed)
+ if(mode==='fall'||mode==='glide'){
+ arm.rotation.x=mode==='glide'?-2.83:0
+ arm.rotation.z=s*(mode==='fall'?1.42:.5)
+ }
+ arm.rotation.x=mix(arm.rotation.x,-2.26+wave*s*.4,prone)
+ elbow.rotation.x=mix(elbow.rotation.x,-1.22,prone)
+ }
+}

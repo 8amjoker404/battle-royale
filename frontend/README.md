@@ -11,10 +11,10 @@ Select a character, change the hair and outfit colors, and drag to rotate the pr
 | Action | Desktop | Touch |
 | --- | --- | --- |
 | Leave the plane | Space or Jump | Jump |
-| Steer or move | WASD | Drag on the left |
+| Steer or move | WASD or arrow keys | Drag on the left |
 | Turn | Click the scene to capture the mouse, then move it | Drag on the right |
-| Fire | Hold left click | Hold Fire |
-| Sprint or hop | Left Shift or Space | Desktop only |
+| Fire | Hold left click | Hold Fire and drag to aim |
+| Sprint or hop | Shift or Space | Push beyond the stick ring or tap the up arrow |
 | Pause | Escape or pause button | Pause button |
 
 The canopy opens automatically at 28 m. Blue crates give shields and green crates restore health. Houses provide exterior cover. The purple boundary starts closing 12 seconds after landing. The last surviving player wins.
@@ -28,3 +28,5 @@ The canopy opens automatically at 28 m. Blue crates give shields and green crate
 - `src/game/run.js` handles the match loop, controls, camera, opponents and results.
 
 Run `npm run lint` and `npm run build` for static checks and the production bundle. With Chrome installed, `node check.mjs` starts a temporary Vite server and tests customization, deployment, ground controls, pause, results, replay and the mobile lobby. It writes screenshots to `/tmp/br-*.png`.
+
+On phones, use landscape orientation. Portrait pauses play until you rotate back. Run `node tests/controls.mjs` for keyboard mapping, motion and emulated multitouch tests.

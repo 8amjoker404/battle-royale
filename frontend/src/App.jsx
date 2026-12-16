@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { RotateCw, Maximize } from "lucide-react";
 import Lobby from "./pages/Lobby";
 import Match from "./pages/Match";
 import { tone } from "./game/audio";
@@ -15,6 +16,24 @@ export default function App() {
   );
   const [screen, set] = useState("home"),
     [paused, pause] = useState(false);
+  const [portrait, rotate] = useState(
+    () => matchMedia("(pointer: coarse) and (orientation: portrait)").matches,
+  );
+  useEffect(() => {
+    const media = matchMedia("(pointer: coarse) and (orientation: portrait)");
+    const update = () => rotate(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  async function landscape() {
+    try {
+      if (!document.fullscreenElement)
+        await document.documentElement.requestFullscreen?.();
+      await window.screen.orientation?.lock?.("landscape");
+    } catch {
+      /* The rotation prompt remains available on browsers without orientation lock. */
+    }
+  }
   const playing = screen === "game";
   useEffect(() => {
     function key(e) {
@@ -24,6 +43,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", key);
   }, [playing]);
   function start() {
+    if (matchMedia("(pointer: coarse)").matches) landscape();
     tone(470);
     set("game");
   }
@@ -41,7 +61,12 @@ export default function App() {
           help={() => pause(true)}
         />
       ) : playing ? (
-        <Match {...{ look, paused, pause }} finish={set} />
+        <Match
+          look={look}
+          paused={paused || portrait}
+          pause={pause}
+          finish={set}
+        />
       ) : (
         <article>
           <small>#{screen.rank} / 16</small>
@@ -59,7 +84,8 @@ export default function App() {
         <article role="dialog">
           <h2>{playing ? "Paused" : "How to play"}</h2>
           <p>
-            Jump with Space. Steer with WASD. Your glider opens automatically.
+            Jump with Space. Steer with WASD or arrows. Your glider opens
+            automatically.
           </p>
           <p>
             Click to capture the mouse and look around. Click to fire, Shift to
@@ -67,13 +93,33 @@ export default function App() {
             the safe zone.
           </p>
           <p>
-            Touch controls — drag left to move, drag right to look and hold Fire
-            to shoot.
+            Drag the left stick farther to sprint. Swipe right-side space to
+            look, drag Fire to aim while shooting, and tap the up arrow to hop.
           </p>
           <button className="primary" onClick={() => pause(false)}>
             {playing ? "Resume" : "Got it"}
           </button>
           {playing && <button onClick={leave}>Leave match</button>}
+        </article>
+      )}
+      {portrait && (
+        <article
+          className="rotate"
+          role="dialog"
+          aria-label="Rotate your device"
+        >
+          <RotateCw size={58} />
+          <h2>Turn your phone</h2>
+          <p>
+            Rotate to landscape{" "}
+            {playing ? "to resume the match" : "to play Outlaw"}.
+          </p>
+          {document.fullscreenEnabled && (
+            <button onClick={landscape}>
+              <Maximize />
+              Full screen
+            </button>
+          )}
         </article>
       )}
     </main>

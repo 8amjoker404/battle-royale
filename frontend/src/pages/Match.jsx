@@ -1,3 +1,4 @@
+import TouchControls from "../components/TouchControls";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Users, Skull, Heart, Shield, Plane } from "lucide-react";
 import { run } from "../game/run";
@@ -65,24 +66,17 @@ export default function Match({ look, paused, pause, finish }) {
             <meter max="100" value={hud.hp} />
             {hud.hp}
           </div>
-          <button
-            className="fire"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              c().fire = true;
-            }}
-            onLostPointerCapture={() => (c().fire = false)}
-          >
-            Fire
-          </button>
         </>
       ) : null}
+      {!paused && hud.phase !== "flight" && (
+        <TouchControls getControls={c} fighting={hud.phase === "fight"} />
+      )}
       <div className="guide">
         {hud.phase === "flight"
           ? "SPACE  /  JUMP"
           : hud.phase === "fight"
-            ? "WASD  MOVE    •    SHIFT  SPRINT    •    CLICK  FIRE"
-            : "WASD  /  STEER"}
+            ? "WASD / ARROWS  MOVE    •    SHIFT  SPRINT    •    CLICK  FIRE"
+            : "WASD OR ARROWS  /  STEER"}
       </div>
     </div>
   );

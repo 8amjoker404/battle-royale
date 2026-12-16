@@ -58,7 +58,7 @@ canvas {
   touch-action: none;
 }
 .preview {
-  z-index:1;
+  z-index: 1;
   position: absolute;
   width: 52%;
   left: 30%;
@@ -352,5 +352,34 @@ h2 {
   }
   article {
     gap: 9px;
+  }
+}
+main {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.rotate {
+  background: radial-gradient(ellipse at 50% 40%, #2769c5, #12134c);
+  z-index: 9;
+}
+.rotate > svg {
+  color: var(--gold);
+}
+@media (pointer: coarse) {
+  button:active {
+    box-shadow: 0 0 0 5px #fff6;
+    filter: brightness(1.3);
+  }
+  article {
+    max-height: 100dvh;
+    gap: 8px;
+    justify-content: safe center;
+    font-size: 15px;
+    touch-action: pan-y;
+  }
+  article button {
+    min-height: 38px;
   }
 }

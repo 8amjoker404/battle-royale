@@ -1,3 +1,4 @@
+import { direction, Motion } from "./motion";
 import * as T from "three";
 import { stage, avatar, canopy, plane, part, tube } from "./models";
 import { island } from "./island";
@@ -38,9 +39,10 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     last = performance.now(),
     notice = "",
     until = 0,
-    stick,
+    lookTouch,
     mouse = false,
     ended = false;
+  const motion = new Motion();
   const keys = new Set(),
     events = new AbortController();
   const on = (target, event, fn) =>
@@ -52,11 +54,14 @@ export function run(canvas, radar, look, input, set, finish, pause) {
   on(window, "blur", () => {
     keys.clear();
     mouse = input.fire = false;
-    stick = null;
+    lookTouch = input.axis = null;
+    input.pan = input.tilt = 0;
+    input.jump = false;
     pause(true);
   });
   on(window, "keydown", (e) => {
     if (input.paused) return;
+    if (e.code.startsWith("Arrow")) e.preventDefault();
     keys.add(e.code);
     if (e.code === "Space" && !e.repeat) {
       input.jump = true;
@@ -72,33 +77,28 @@ export function run(canvas, radar, look, input, set, finish, pause) {
       input.tap = phase === "fight";
     } else {
       canvas.setPointerCapture(e.pointerId);
-      if (e.clientX < innerWidth / 2)
-        stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dz: 0 };
+      if (!lookTouch)
+        lookTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
     }
   });
-  on(window, "pointerup", (e) => {
-    mouse = false;
-    if (stick?.id === e.pointerId) stick = null;
-  });
-  on(canvas, "pointercancel", () => {
-    mouse = false;
-    stick = null;
-  });
+  function release(e) {
+    if (e.pointerType === "mouse") mouse = false;
+    if (e.pointerId === lookTouch?.id) lookTouch = null;
+  }
+  on(window, "pointerup", release);
+  on(canvas, "pointercancel", release);
   on(canvas, "pointermove", (e) => {
     if (input.paused || phase === "flight") return;
-    if (stick?.id === e.pointerId) {
-      stick.dx = e.clientX - stick.x;
-      stick.dz = e.clientY - stick.y;
-      return;
+    if (e.pointerType === "mouse") {
+      if (!mouse && document.pointerLockElement !== canvas) return;
+      yaw += e.movementX * 0.004;
+      pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -0.73, 0.43);
+    } else if (lookTouch?.id === e.pointerId) {
+      input.pan = (input.pan || 0) + e.clientX - lookTouch.x;
+      input.tilt = (input.tilt || 0) + e.clientY - lookTouch.y;
+      lookTouch.x = e.clientX;
+      lookTouch.y = e.clientY;
     }
-    if (
-      e.pointerType === "mouse" &&
-      !mouse &&
-      document.pointerLockElement !== canvas
-    )
-      return;
-    yaw += e.movementX * 0.004;
-    pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -0.73, 0.43);
   });
   function move(q, x, z, air = false) {
     const free = (a, b) => (air ? hypot(a, b) < 130 : !map.blocked(a, b));
@@ -123,7 +123,7 @@ export function run(canvas, radar, look, input, set, finish, pause) {
         );
       cam.lookAt(p.x, p.y + 1, p.z);
     } else {
-      const pivot = p.clone().add(new V(0, 1.71, 0));
+      const pivot = p.clone().add(new V(0, 1.71 - motion.impact * 0.07, 0));
       const back = new V(
         -sin(yaw) * cos(pitch),
         -sin(pitch),
@@ -185,13 +185,22 @@ export function run(canvas, radar, look, input, set, finish, pause) {
   }
   function combat(dt) {
     time += dt;
+    cam.fov = T.MathUtils.damp(
+      cam.fov,
+      58 + Math.max(0, motion.speed - 6) * 1.3,
+      7,
+      dt,
+    );
     radius = Math.max(0, 134 - Math.max(0, time - 12) * 1.53);
     map.zone.scale.set(radius, 1, radius);
     map.ring.scale.setScalar(radius);
     if (input.jump && p.y === 0) vy = 6.6;
     vy -= 18 * dt;
     p.y = Math.max(0, p.y + vy * dt);
-    if (!p.y) vy = 0;
+    if (!p.y) {
+      if (vy < -3) motion.impact = 1;
+      vy = 0;
+    }
     positionCamera();
     for (const item of map.loot) {
       if (!item.g.visible) continue;
@@ -333,28 +342,29 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     last = now;
     if (ended || input.paused) {
       mouse = input.fire = input.tap = false;
-      stick = null;
+      lookTouch = input.axis = null;
+      input.pan = input.tilt = 0;
+      input.jump = false;
       keys.clear();
       return;
     }
     elapsed += dt;
-    const dx = stick?.dx ?? +keys.has("KeyD") - keys.has("KeyA"),
-      dz = stick?.dz ?? +keys.has("KeyS") - keys.has("KeyW");
-    const speed =
-      (dt * (phase === "fight" ? (keys.has("ShiftLeft") ? 10 : 6) : 13)) /
-      Math.max(1, hypot(dx, dz));
+    yaw += (input.pan || 0) * 0.006;
+    pitch = T.MathUtils.clamp(pitch - (input.tilt || 0) * 0.004, -0.73, 0.43);
+    input.pan = input.tilt = 0;
+    const axis = direction(keys, input.axis);
+    const startX = p.x,
+      startZ = p.z;
     if (phase === "flight") {
       p.z -= dt * 17;
       ship.position.copy(p);
       ship.rotation.z = 0.05 * sin(elapsed);
       if (input.jump || p.z < -90) phase = "fall";
     } else {
-      move(
-        p,
-        (dx * cos(yaw) - dz * sin(yaw)) * speed,
-        (dx * sin(yaw) + dz * cos(yaw)) * speed,
-        phase !== "fight",
-      );
+      const air = phase !== "fight";
+      const [mx, mz] = motion.step(dt, yaw, axis, air);
+      move(p, mx, mz, air);
+      if (!air) motion.travel(p.x - startX, p.z - startZ, dt, yaw);
       if (phase !== "fight") {
         p.y = Math.max(0, p.y - dt * (phase === "fall" ? 18 : 5.8));
         if (p.y < 28) phase = "glide";
@@ -372,16 +382,16 @@ export function run(canvas, radar, look, input, set, finish, pause) {
         }
         if (p.y === 0) {
           phase = "fight";
+          motion.impact = 1;
           pitch = -0.045;
           tone(340);
         }
       }
     }
-    input.jump = false;
     me.g.rotation.order = "YXZ";
     me.g.rotation.y = PI - yaw;
     me.g.rotation.x = phase === "fall" ? 1.35 : 0;
-    me.pose(elapsed, phase, dx || dz ? 1 : 0);
+    me.g.rotation.z = phase === "glide" ? motion.vx * 0.014 : 0;
     wing.position.copy(p);
     wing.rotation.y = -yaw;
     wing.visible = phase === "glide";
@@ -390,6 +400,9 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     me.bar.visible = false;
     if (phase === "fight") combat(dt);
     else positionCamera();
+    input.jump = false;
+    me.pose(elapsed, phase, Math.min(1, motion.speed / 6), motion);
+    wing.rotation.z = me.g.rotation.z;
     for (const a of players) {
       a.shadow.position.set(a.p.x, 0.055, a.p.z);
       if (phase !== "fight") a.bar.visible = false;

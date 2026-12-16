@@ -1,16 +1,22 @@
+import {height,river,surface} from './terrain.js'
+import {items} from './equipment.js'
 import * as T from "three";
-import { part, group, tree, cone, tube, rock, ball, batch } from "./models";
+import { part, group, tree, cone, tube, rock, ball, batch } from "./models.js";
 export function island(scene) {
   scene.background = new T.Color("#79ceff");
   scene.fog = new T.FogExp2("#bfedff", 0.0042);
   const land = group(scene),
     walls = [],
-    loot = [];
+    loot = [],houses=[];
   let seed = 57;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   part(land, "#21abc9", 0, -3, 0, 950, 1, 950);
   part(land, "#ffcf82", 0, -2, 0, 299, 3, 299, tube);
-  part(land, "#81be48", 0, -1, 0, 282, 2, 282, tube);
+  surface(scene,rnd)
+  for(const z of [-64,0,64]){
+   for(const side of [-1,1])part(land,'#f3d09b',river(z),.14,z+side*3.9,15,.25,.17)
+   for(let x=-7;x<=7;x++)part(land,'#996746',river(z)+x,.04,z,.97,.06,7.7)
+  }
   for (let i = 0; i < 33; i++) {
     const a = i * 2.4,
       r = 200 + rnd() * 62;
@@ -45,10 +51,23 @@ export function island(scene) {
   function house(x, z, i) {
     const p = group(land, x, 0, z),
       roof = ["#c74733", "#2c6286", "#d77426"][i % 3];
-    part(p, ["#ffe6b0", "#f4ae59", "#f2eddf"][i % 3], 0, 2, 0, 10, 4, 8);
+    const paint=['#ffe6b0','#f4ae59','#f2eddf'][i%3]
+    houses.push({x,z})
+    function wall(dx,dz,w,d){
+      part(p,paint,dx,2,dz,w,4,d)
+      walls.push(new T.Box3(new T.Vector3(x+dx-w/2,0,z+dz-d/2),new T.Vector3(x+dx+w/2,4,z+dz+d/2)))
+    }
+    for(let plank=-4;plank<4;plank++)part(p,plank%2?'#c89366':'#deb082',0,.012,plank+.5,10,.035,.99)
+    part(p,'#447c91',0,.045,0,3,.025,4)
+    part(p,'#f7d682',0,3.83,0,1.4,.2,1.4)
+    for(const side of [-1,1]){
+      wall(side*4.86,0,.28,8)
+      for(const edge of [-1,1])wall(side*3.1,edge*3.86,3.8,.28)
+    }
     for (const s of [-1, 1]) {
       part(p, roof, 0, 4.69, 2.2 * s, 11, 0.44, 5).rotation.x = s * 0.32;
-      part(p, "#693e35", 0, 1.28, s * 4.02, 1.48, 2.56, 0.12);
+      part(p,paint,0,3.48,s*3.86,2.4,1.04,.28)
+      for(const edge of [-1,1])part(p,'#75423a',edge*1.2,1.5,s*3.87,.14,3,.39)
       for (const a of [-3, 3]) {
         part(p, "#fffbea", a, 2, s * 4.06, 2.22, 2.11, 0.13);
         part(p, "#325271", a, 2, s * 4.15, 1.89, 1.76, 0.1);
@@ -59,16 +78,11 @@ export function island(scene) {
     }
     part(p, roof, 0, 4.31, 0, 10, 1, 4);
     part(p, "#955048", 3.5, 5, 1, 1, 2.7, 1);
-    walls.push(
-      new T.Box3(
-        new T.Vector3(x - 5, 0, z - 4.2),
-        new T.Vector3(x + 5, 5.7, z + 4.2),
-      ),
-    );
+    supply(x,z,['med','boots','pack','shield'][i%4])
   }
-  function supply(x, z, heal) {
-    const g = group(scene, x, 0.8, z),
-      color = heal ? "#22ff92" : "#23dfff";
+  function supply(x,z,key){
+    const heal=key==='med'
+    const g = group(scene, x, height(x,z)+.65,z),color=items[key].color;
     part(g, color, 0, 0, 0, 0.94, 0.77, 0.76);
     for (const s of [-1, 1]) {
       part(g, "#ffffff", 0, 0, s * 0.39, 0.57, 0.15, 0.03);
@@ -81,7 +95,7 @@ export function island(scene) {
       opacity: 0.23,
       depthWrite: false,
     });
-    loot.push({ x, z, g, heal });
+    loot.push({ x, z, g, key });
   }
   let count = 0;
   for (const a of [-64, 0, 64])
@@ -91,7 +105,7 @@ export function island(scene) {
           const x = a + s * (12 + rnd() * 10),
             z = b + t * (12 + rnd() * 10);
           house(x, z, count++);
-          supply(x, z - t * 6, s === t);
+          supply(x,z-t*6,s===t?'med':'shield');
         }
   for (let i = 0; i < 420; i++) {
     const x = rnd() * 264 - 132,
@@ -109,7 +123,7 @@ export function island(scene) {
       )
     )
       continue;
-    tree(land, x, z, 0.68 + rnd() * 1.2);
+    if(Math.abs(x-river(z))>6)tree(group(land,0,height(x,z)),x,z,.68+rnd()*1.2)
   }
   for (let i = 0; i < 1200; i++) {
     const x = rnd() * 260 - 130,
@@ -119,7 +133,7 @@ export function island(scene) {
         land,
         i % 2 ? "#b9d96b" : "#72ac40",
         x,
-        0,
+        height(x,z),
         z,
         0.19 + rnd(),
         0.15,
@@ -129,8 +143,8 @@ export function island(scene) {
   }
   // Coastal landmarks visible from the flight path.
   for (const [x, z] of [
-    [-36, 34],
-    [36, -34],
+    [-53, 34],
+    [49, -34],
     [-95, -16],
   ]) {
     const tower = group(land, x, 0, z);
@@ -147,7 +161,7 @@ export function island(scene) {
             new T.Vector3(x + a + 0.3, 10, z + b + 0.3),
           ),
         );
-    supply(x, z, false);
+    supply(x,z,'shield');
   }
   for (const x of [-33, 0, 33]) {
     const turbine = group(land, x, 0, -109);
@@ -167,6 +181,10 @@ export function island(scene) {
     );
   }
   batch(land);
+  for(const mesh of land.children){mesh.receiveShadow=true;mesh.castShadow=mesh.geometry!==ball}
+  for(let z=-94;z<=94;z+=24)supply(3,z,z%4?'med':'shield')
+  supply(-3,89,'boots')
+  supply(-3,65,'pack')
   const zone = new T.Mesh(
     new T.CylinderGeometry(1, 1, 45, 96, 1, true),
     new T.MeshBasicMaterial({
@@ -201,9 +219,14 @@ export function island(scene) {
   function clear(p, q) {
     const ray = new T.Ray(p, new T.Vector3().subVectors(q, p).normalize()),
       hit = new T.Vector3();
+    const steps=Math.ceil(p.distanceTo(q)/2)
+    for(let i=1;i<steps;i++){
+      const t=i/steps
+      if(height(p.x+(q.x-p.x)*t,p.z+(q.z-p.z)*t)>p.y+(q.y-p.y)*t)return false
+    }
     return !walls.some(
       (w) => ray.intersectBox(w, hit) && p.distanceTo(hit) < p.distanceTo(q),
     );
   }
-  return { walls, blocked, clear, loot, zone, ring };
+  return { walls, blocked, clear, loot, zone, ring,houses,river,height };
 }
