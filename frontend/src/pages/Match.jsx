@@ -1,3 +1,4 @@
+import Loadout from "../components/Loadout";
 import TouchControls from "../components/TouchControls";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Users, Skull, Heart, Shield, Plane } from "lucide-react";
@@ -57,6 +58,7 @@ export default function Match({ look, paused, pause, finish }) {
         </button>
       ) : hud.phase === "fight" ? (
         <>
+          <Loadout hud={hud} getControls={c} />
           <div className="aim">+</div>
           <div className="vitals">
             <Shield />
@@ -75,7 +77,7 @@ export default function Match({ look, paused, pause, finish }) {
         {hud.phase === "flight"
           ? "SPACE  /  JUMP"
           : hud.phase === "fight"
-            ? "WASD / ARROWS  MOVE    •    SHIFT  SPRINT    •    CLICK  FIRE"
+            ? "C  CROUCH    •    Z  PRONE    •    1  HEAL    •    2  SHIELD"
             : "WASD OR ARROWS  /  STEER"}
       </div>
     </div>

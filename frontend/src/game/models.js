@@ -1,4 +1,4 @@
-import {joint,bindBody,animate} from './rig.js'
+import { joint, bindBody, animate } from "./rig.js";
 import * as T from "three";
 const cube = new T.BoxGeometry(),
   ball = new T.SphereGeometry(0.5, 16, 12),
@@ -58,16 +58,23 @@ export function stage(canvas) {
   const sun = new T.DirectionalLight(0xfff6df, 2.15);
   sun.position.set(6, 10, 4);
   scene.add(sun);
-  if(!canvas.classList.contains("preview")){
-    renderer.shadowMap.enabled=true
-    renderer.shadowMap.type=T.PCFShadowMap
-    sun.castShadow=true
-    sun.shadow.mapSize.set(1024,1024)
-    Object.assign(sun.shadow.camera,{left:-29,right:29,top:29,bottom:-29,near:.5,far:110})
-    sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.normalBias=.048
-    sun.shadow.bias=-.00035
-    scene.add(sun.target)
+  if (!canvas.classList.contains("preview")) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, {
+      left: -29,
+      right: 29,
+      top: 29,
+      bottom: -29,
+      near: 0.5,
+      far: 110,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.048;
+    sun.shadow.bias = -0.00035;
+    scene.add(sun.target);
   }
   function resize() {
     const w = canvas.clientWidth,
@@ -82,18 +89,20 @@ export function stage(canvas) {
   return {
     scene,
     cam,
-    renderer,sun,
+    renderer,
+    sun,
     dispose() {
       window.removeEventListener("resize", resize);
       renderer.setAnimationLoop(null);
       scene.traverse((o) => {
-        if(o.isSkinnedMesh)o.skeleton.dispose();
-        if(o.material?.map)o.material.map.dispose();
+        if (o.isSkinnedMesh) o.skeleton.dispose();
+        if (o.material?.map) o.material.map.dispose();
         if (o.isInstancedMesh) o.dispose();
         o.geometry?.dispose();
         o.material?.dispose();
       });
-      sun.shadow.dispose();renderer.dispose();
+      sun.shadow.dispose();
+      renderer.dispose();
     },
   };
 }
@@ -110,7 +119,10 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
     j = bot ? "#dc2640" : palettes[1][body],
     pant = palettes[2][legs],
     locks = palettes[0][hair];
-  const hips=joint(g,'hips',0,.93),torso=joint(hips,'spine',0,.01),neck=joint(torso,'neck',0,.62),head=joint(neck,'head',0,.22);
+  const hips = joint(g, "hips", 0, 0.93),
+    torso = joint(hips, "spine", 0, 0.01),
+    neck = joint(torso, "neck", 0, 0.62),
+    head = joint(neck, "head", 0, 0.22);
   part(hips, pant, 0, 0, 0, 0.53, 0.33, 0.39, ball);
   part(torso, j, 0, 0.32, 0, female ? 0.53 : 0.64, 0.78, 0.41, ball);
   part(torso, dark, 0, 0.06, 0, 0.51, 0.1, 0.4, tube);
@@ -177,33 +189,34 @@ export function avatar(parent, { female, hair, body, legs }, bot = false) {
       0.043,
       ball,
     ).rotation.z = s * 0.2;
-    const leg = joint(hips,'thigh'+s,s*.144),
-      arm = joint(torso,'arm'+s, s * (female ? 0.286 : 0.335), 0.47);
+    const leg = joint(hips, "thigh" + s, s * 0.144),
+      arm = joint(torso, "arm" + s, s * (female ? 0.286 : 0.335), 0.47);
     part(leg, pant, 0, -0.24, 0, 0.27, 0.62, 0.32, ball);
-    const knee = joint(leg,'shin'+s, 0, -0.44);
+    const knee = joint(leg, "shin" + s, 0, -0.44);
     part(knee, pant, 0, -0.145, 0.01, 0.207, 0.43, 0.225, tube);
     part(knee, dark, 0, -0.03, 0.101, 0.19, 0.191, 0.082);
     part(knee, j, 0, -0.28, 0.01, 0.219, 0.055, 0.23, tube);
-    const ankle = joint(knee,'foot'+s, 0, -0.36);
+    const ankle = joint(knee, "foot" + s, 0, -0.36);
     part(ankle, white, 0, -0.063, 0.057, 0.26, 0.105, 0.395);
     part(ankle, dark, 0, 0, 0.06, 0.253, 0.208, 0.399, ball);
     part(ankle, j, 0, 0.026, 0.169, 0.17, 0.055, 0.12);
     part(arm, j, 0, -0.133, 0, 0.252, 0.4, 0.29, ball);
     part(arm, white, 0, -0.224, 0, 0.235, 0.063, 0.253, tube);
-    const elbow=joint(arm,'forearm'+s,0,-.294),hand=joint(elbow,'hand'+s,0,-.281)
-    part(elbow, skin, 0, -.112, 0.032, 0.172, 0.42, 0.19, ball);
+    const elbow = joint(arm, "forearm" + s, 0, -0.294),
+      hand = joint(elbow, "hand" + s, 0, -0.281);
+    part(elbow, skin, 0, -0.112, 0.032, 0.172, 0.42, 0.19, ball);
     part(hand, dark, 0, 0, 0.055, 0.19, 0.22, 0.2, ball);
     arm.rotation.z = s * 0.131;
-    limbs.push({ leg, knee, ankle, arm,elbow, s });
+    limbs.push({ leg, knee, ankle, arm, elbow, s });
   }
-  const mesh=bindBody(g);
+  const mesh = bindBody(g);
   const blaster = group(torso, 0.237, 0.31, 0.38);
   part(blaster, dark, 0, 0, 0.14, 0.14, 0.165, 0.66);
   part(blaster, "#32dbff", 0, 0.05, 0.17, 0.15, 0.052, 0.44);
   part(blaster, dark, 0, 0, 0.54, 0.08, 0.085, 0.25);
   blaster.visible = false;
-  const rig={hips,torso,head,limbs,blaster}
-  return {g,mesh,pose:(...args)=>animate(rig,...args)}
+  const rig = { hips, torso, head, limbs, blaster };
+  return { g, mesh, pose: (...args) => animate(rig, ...args) };
 }
 export function plane(parent) {
   const g = group(parent),

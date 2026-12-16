@@ -1,12 +1,21 @@
+import {
+  inventory,
+  collect,
+  consumeItem,
+  items,
+  damage,
+  playerDamage,
+} from "./equipment.js";
+import { decide } from "./opponents.js";
 import { direction, Motion } from "./motion";
 import * as T from "three";
-import { stage, avatar, canopy, plane, part, tube } from "./models";
+import { stage, avatar, canopy, plane, part } from "./models";
 import { island } from "./island";
 import { tone } from "./audio";
 const { sin, cos, hypot, atan2, random, PI } = Math;
 const V = T.Vector3;
 export function run(canvas, radar, look, input, set, finish, pause) {
-  const { scene, renderer, cam, dispose } = stage(canvas),
+  const { scene, renderer, cam, dispose, sun } = stage(canvas),
     map = island(scene);
   const ctx = radar.getContext("2d"),
     ship = plane(scene),
@@ -21,9 +30,21 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     do {
       p.set(random() * 170 - 85, 0, random() * 170 - 85);
     } while (map.blocked(p.x, p.z));
-    const shadow = part(scene, "#507936", 0, 0.05, 0, 1.33, 0.02, 0.9, tube);
+    p.y = map.height(p.x, p.z);
+
     const bar = part(scene, "#ff3448", 0, 0, 0, 1, 0.102, 0.06);
-    return { ...model, p, shadow, bar, hp: 100, armor: 0, cool: random(), i };
+    return {
+      ...model,
+      p,
+
+      bar,
+      hp: 100,
+      armor: 0,
+      cool: i ? random() : 0,
+      i,
+      bag: inventory(),
+      stance: "stand",
+    };
   });
   const me = players[0],
     p = me.p;
@@ -43,6 +64,18 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     mouse = false,
     ended = false;
   const motion = new Motion();
+  let jumpHeight = 0,
+    aimUntil = 0,
+    hitUntil = 0,
+    victim;
+  function bodyHeight(a) {
+    return a.i ? 1.2 : 1.2 - 0.44 * motion.crouch - 0.92 * motion.prone;
+  }
+  function chest(a) {
+    return a.p.clone().add(new V(0, bodyHeight(a), 0));
+  }
+  Object.assign(motion, { crouch: 0, prone: 0, jump: -1, aim: 0 });
+
   const keys = new Set(),
     events = new AbortController();
   const on = (target, event, fn) =>
@@ -63,6 +96,12 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     if (input.paused) return;
     if (e.code.startsWith("Arrow")) e.preventDefault();
     keys.add(e.code);
+    if (phase === "fight" && !e.repeat) {
+      if (e.code === "KeyC") input.stance = "crouch";
+      if (e.code === "KeyZ") input.stance = "prone";
+      if (e.code === "Digit1") input.use = "med";
+      if (e.code === "Digit2") input.use = "shield";
+    }
     if (e.code === "Space" && !e.repeat) {
       input.jump = true;
       e.preventDefault();
@@ -123,7 +162,18 @@ export function run(canvas, radar, look, input, set, finish, pause) {
         );
       cam.lookAt(p.x, p.y + 1, p.z);
     } else {
-      const pivot = p.clone().add(new V(0, 1.71 - motion.impact * 0.07, 0));
+      const pivot = p
+        .clone()
+        .add(
+          new V(
+            0,
+            1.71 -
+              motion.impact * 0.07 -
+              motion.crouch * 0.48 -
+              motion.prone * 1.16,
+            0,
+          ),
+        );
       const back = new V(
         -sin(yaw) * cos(pitch),
         -sin(pitch),
@@ -144,13 +194,22 @@ export function run(canvas, radar, look, input, set, finish, pause) {
             ),
           );
       cam.position.copy(pivot).add(offset);
-      cam.position.y = Math.max(0.35, cam.position.y);
+      cam.position.y = Math.max(
+        map.height(cam.position.x, cam.position.z) + 0.35,
+        cam.position.y,
+      );
+      const indoors = map.houses.some(
+        (h) => Math.abs(p.x - h.x) < 5 && Math.abs(p.z - h.z) < 4,
+      );
+      if (indoors) cam.position.y = Math.min(3.68, cam.position.y);
+      me.mesh.visible = cam.position.distanceTo(pivot) > 0.86;
+
       cam.lookAt(cam.position.clone().sub(back));
     }
   }
   const traces = [];
   function shoot(a, end, b) {
-    const origin = a.p.clone().add(new V(0, 1.29, 0));
+    const origin = chest(a);
     if (!map.clear(origin, end)) return;
     const line = part(
       scene,
@@ -166,16 +225,18 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     line.lookAt(end);
     traces.push({ line, expiry: time + 0.075 });
     if (!b || b.hp <= 0) return;
-    const damage = a.i ? 11 : 36,
-      absorbed = Math.min(b.armor, damage);
-    b.armor -= absorbed;
-    b.hp -= damage - absorbed;
+    damage(b, a.i ? 9 : playerDamage);
+    b.attacker = a;
+    if (a === me) {
+      victim = b;
+      hitUntil = time + 1.45;
+    }
     if (b === me) {
       tone(150);
       tell("Taking fire");
     }
     if (b.hp <= 0) {
-      b.g.visible = b.shadow.visible = b.bar.visible = false;
+      b.g.visible = b.bar.visible = false;
       if (a === me) {
         kills++;
         tone(800);
@@ -194,25 +255,41 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     radius = Math.max(0, 134 - Math.max(0, time - 12) * 1.53);
     map.zone.scale.set(radius, 1, radius);
     map.ring.scale.setScalar(radius);
-    if (input.jump && p.y === 0) vy = 6.6;
+    if (input.jump && jumpHeight === 0) {
+      if (me.stance !== "stand") me.stance = "stand";
+      else vy = 6.6;
+    }
     vy -= 18 * dt;
-    p.y = Math.max(0, p.y + vy * dt);
-    if (!p.y) {
+    jumpHeight = Math.max(0, jumpHeight + vy * dt);
+    if (!jumpHeight) {
       if (vy < -3) motion.impact = 1;
       vy = 0;
     }
+    motion.jump = jumpHeight ? T.MathUtils.clamp((6.6 - vy) / 13.2, 0, 1) : -1;
+    p.y = map.height(p.x, p.z) + jumpHeight;
     positionCamera();
+    if (input.use) {
+      const key = input.use;
+      input.use = null;
+      tell(
+        consumeItem(me, key)
+          ? items[key].name + " used"
+          : "Cannot use " + items[key].name,
+      );
+    }
     for (const item of map.loot) {
       if (!item.g.visible) continue;
       item.g.rotation.y = time;
       if (
-        hypot(item.x - p.x, item.z - p.z) < 2.2 &&
-        (item.heal ? me.hp < 100 : me.armor < 50)
+        hypot(item.x - p.x, item.z - p.z) < 1.95 &&
+        map.clear(chest(me), item.g.position) &&
+        collect(me.bag, item.key)
       ) {
-        if (item.heal) me.hp = Math.min(100, me.hp + 40);
-        else me.armor = 50;
         item.g.visible = false;
-        tell(item.heal ? "Health restored" : "Shield equipped");
+        tell(
+          items[item.key].name +
+            (items[item.key].limit === 1 ? " equipped" : " collected"),
+        );
         tone(660);
       }
     }
@@ -222,7 +299,7 @@ export function run(canvas, radar, look, input, set, finish, pause) {
       const outside = hypot(q.x, q.z) > radius;
       if (outside || !radius) a.hp -= dt * (radius ? 10 : 60);
       if (a.hp <= 0) {
-        a.g.visible = a.bar.visible = a.shadow.visible = false;
+        a.g.visible = a.bar.visible = false;
         continue;
       }
       a.cool -= dt;
@@ -230,14 +307,15 @@ export function run(canvas, radar, look, input, set, finish, pause) {
         if (outside) tell("Outside zone");
         if ((mouse || input.fire || input.tap) && a.cool <= 0) {
           input.tap = false;
-          a.cool = 0.16;
+          a.cool = 0.235;
+          aimUntil = time + 0.45;
           tone(95);
           const ray = new T.Ray(cam.position, cam.getWorldDirection(new V()));
           let best = 92,
             target;
           for (const b of players) {
             if (b === a || b.hp <= 0) continue;
-            const pos = b.p.clone().add(new V(0, 1.17, 0)),
+            const pos = chest(b),
               d = pos.distanceTo(cam.position);
             if (
               d < best &&
@@ -248,44 +326,34 @@ export function run(canvas, radar, look, input, set, finish, pause) {
               best = d;
             }
           }
-          shoot(
-            a,
-            target
-              ? target.p.clone().add(new V(0, 1.15, 0))
-              : ray.at(best, new V()),
-            target,
-          );
+          shoot(a, target ? chest(target) : ray.at(best, new V()), target);
         }
       } else {
-        let nearest = Infinity,
-          target;
-        for (const b of players) {
-          if (b === a || b.hp <= 0) continue;
-          const d = b.p.distanceTo(q);
-          if (d < nearest && map.clear(q, b.p)) {
-            target = b;
-            nearest = d;
-          }
-        }
-        const home = hypot(q.x, q.z) > radius - 8 || !target;
-        const angle = home
-          ? atan2(-q.x, -q.z)
-          : atan2(target.p.x - q.x, target.p.z - q.z);
-        const heading =
-          angle + (nearest < 13 && !home ? 1.5 : 0) + 0.53 * sin(time + a.i);
-        a.g.rotation.y = angle;
-        move(q, sin(heading) * dt * 4, cos(heading) * dt * 4);
-        a.pose(time, "fight", 0.8);
-        if (target && nearest < 39 && a.cool <= 0) {
-          a.cool = 0.62 + random() * 0.48;
-          const hit = random() < (target === me ? 0.34 : 0.52);
-          const end = target.p.clone().add(new V(hit ? 0 : 2, 1, 0));
+        const brain = decide(a, players, map, radius, time);
+        const { target, heading, facing, speed } = brain;
+        const oldX = q.x,
+          oldZ = q.z;
+        a.g.rotation.y +=
+          atan2(sin(facing - a.g.rotation.y), cos(facing - a.g.rotation.y)) *
+          (1 - Math.exp(-dt * 10));
+        const step = dt * speed * (map.height(q.x, q.z) < -0.15 ? 0.62 : 1);
+        move(q, sin(heading) * step, cos(heading) * step);
+        q.y = map.height(q.x, q.z);
+        const anim = brain.motion;
+        anim.travel(q.x - oldX, q.z - oldZ, dt, PI - a.g.rotation.y);
+        anim.aim = target ? 1 : 0;
+        a.pose(time, "fight", Math.min(1, anim.speed / 5), anim);
+        if (target?.hp > 0 && q.distanceTo(target.p) < 44 && a.cool <= 0) {
+          a.cool = 0.54 + random() * 0.48;
+          const hit = random() < (target === me ? 0.32 : 0.54);
+          const end = chest(target);
+          if (!hit) end.x += 2;
           shoot(a, end, hit ? target : null);
         }
         a.bar.position.copy(q);
-        a.bar.position.y = 2.48;
+        a.bar.position.y += 2.48;
         a.bar.quaternion.copy(cam.quaternion);
-        a.bar.scale.x = a.hp / 100;
+        a.bar.scale.x = Math.max(0.04, a.hp / 100) * 1.6;
         a.bar.visible = q.distanceTo(p) < 55;
       }
     }
@@ -314,13 +382,15 @@ export function run(canvas, radar, look, input, set, finish, pause) {
       }
     }
     circle(0, 0, 140, "#6ca446");
+    ctx.fillStyle = "#36d2ee";
+    for (let z = -135; z < 135; z++) ctx.fillRect(map.river(z) - 4, z, 8, 1.5);
     ctx.fillStyle = "#e7c391";
     for (const x of [-64, 0, 64]) {
       ctx.fillRect(x - 3, -115, 6, 230);
       ctx.fillRect(-115, x - 3, 230, 6);
     }
     ctx.fillStyle = "#764636";
-    for (const w of map.walls) ctx.fillRect(w.min.x, w.min.z, 10, 8);
+    for (const h of map.houses) ctx.fillRect(h.x - 5, h.z - 4, 10, 8);
     circle(0, 0, radius, "white", true);
     for (const a of players)
       if (a.hp > 0 && a.i && a.p.distanceTo(p) < 50)
@@ -352,7 +422,7 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     yaw += (input.pan || 0) * 0.006;
     pitch = T.MathUtils.clamp(pitch - (input.tilt || 0) * 0.004, -0.73, 0.43);
     input.pan = input.tilt = 0;
-    const axis = direction(keys, input.axis);
+    const axis = { ...direction(keys, input.axis) };
     const startX = p.x,
       startZ = p.z;
     if (phase === "flight") {
@@ -362,11 +432,50 @@ export function run(canvas, radar, look, input, set, finish, pause) {
       if (input.jump || p.z < -90) phase = "fall";
     } else {
       const air = phase !== "fight";
-      const [mx, mz] = motion.step(dt, yaw, axis, air);
+      if (input.stance && !air && !jumpHeight)
+        me.stance = me.stance === input.stance ? "stand" : input.stance;
+      input.stance = null;
+      for (const key of ["prone", "crouch"])
+        motion[key] = T.MathUtils.damp(
+          motion[key],
+          me.stance === key ? 1 : 0,
+          11,
+          dt,
+        );
+      motion.aim = T.MathUtils.damp(
+        motion.aim,
+        time < aimUntil || mouse || input.fire || input.tap ? 1 : 0,
+        16,
+        dt,
+      );
+      const pace = air
+        ? 1
+        : (me.stance === "crouch"
+            ? 0.48
+            : me.stance === "prone"
+              ? 0.23
+              : me.bag.boots
+                ? 1.14
+                : 1) * (map.height(p.x, p.z) < -0.15 ? 0.56 : 1);
+      if (me.stance !== "stand") axis.sprint = false;
+      const [mx, mz] = motion.step(
+        dt,
+        yaw,
+        { ...axis, x: axis.x * pace, z: axis.z * pace },
+        air,
+      );
+
       move(p, mx, mz, air);
       if (!air) motion.travel(p.x - startX, p.z - startZ, dt, yaw);
       if (phase !== "fight") {
-        p.y = Math.max(0, p.y - dt * (phase === "fall" ? 18 : 5.8));
+        const ground = map.height(p.x, p.z);
+        if (p.y < 7) {
+          const roof = map.houses.find(
+            (h) => Math.abs(h.x - p.x) < 5.5 && Math.abs(h.z - p.z) < 4.5,
+          );
+          if (roof) p.z = roof.z + (p.z >= roof.z ? 5 : -5);
+        }
+        p.y = Math.max(ground, p.y - dt * (phase === "fall" ? 18 : 5.8));
         if (p.y < 28) phase = "glide";
         if (p.y < 6 && map.blocked(p.x, p.z)) {
           const w = map.walls.find(
@@ -380,7 +489,7 @@ export function run(canvas, radar, look, input, set, finish, pause) {
             p.z =
               p.z < (w.min.z + w.max.z) / 2 ? w.min.z - 0.55 : w.max.z + 0.55;
         }
-        if (p.y === 0) {
+        if (p.y <= ground) {
           phase = "fight";
           motion.impact = 1;
           pitch = -0.045;
@@ -404,7 +513,6 @@ export function run(canvas, radar, look, input, set, finish, pause) {
     me.pose(elapsed, phase, Math.min(1, motion.speed / 6), motion);
     wing.rotation.z = me.g.rotation.z;
     for (const a of players) {
-      a.shadow.position.set(a.p.x, 0.055, a.p.z);
       if (phase !== "fight") a.bar.visible = false;
     }
     const alive = players.filter((a) => a.hp > 0).length;
@@ -423,11 +531,19 @@ export function run(canvas, radar, look, input, set, finish, pause) {
       alive,
       kills,
       height: Math.ceil(p.y),
+      stance: me.stance,
+      bag: { ...me.bag },
+      hit:
+        time < hitUntil && victim
+          ? { hp: Math.ceil(victim.hp), armor: victim.armor }
+          : null,
       hp: Math.ceil(me.hp),
       armor: me.armor,
       radius: Math.ceil(radius),
       notice: until > time ? notice : "",
     });
+    sun.target.position.set(p.x, 0, p.z);
+    sun.position.set(p.x + 24, 42, p.z + 19);
     renderer.render(scene, cam);
   });
   return () => {

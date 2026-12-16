@@ -225,3 +225,119 @@ meter:first-of-type::-webkit-meter-optimum-value {
     box-shadow: 0 0 0 9px #ffdf3844;
   }
 }
+.match .loadout,
+.match .stances {
+  display: flex;
+  gap: 5px;
+  z-index: 2;
+}
+.loadout {
+  right: 14px;
+  bottom: 14px;
+}
+.loadout button,
+.stances button {
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 16px;
+  padding: 8px;
+  background: #101838cc;
+  gap: 5px;
+  border: 1px solid #fff5;
+}
+.loadout button {
+  position: relative;
+  color: var(--item);
+  border-color: var(--item);
+}
+.loadout button:disabled {
+  cursor: default;
+}
+.loadout button:disabled:nth-child(-n + 2),
+.loadout button:nth-child(n + 3):not(.equipped) {
+  opacity: 0.48;
+  filter: grayscale(1);
+}
+.loadout sub {
+  font-size: 12px;
+  position: absolute;
+  left: 1px;
+  top: -7px;
+  color: white;
+  background: #16264c;
+  padding: 0 4px;
+}
+.stances {
+  right: 14px;
+  bottom: 68px;
+}
+.stances button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--gold);
+}
+.impact {
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #151833cf;
+  padding: 5px 12px;
+  border-radius: 6px;
+  text-align: center;
+  font-size: 16px;
+  pointer-events: none;
+}
+.impact meter {
+  display: block;
+  height: 12px;
+  width: 94px;
+}
+.impact meter::-webkit-meter-optimum-value {
+  background: #ff5559;
+}
+@media (pointer: coarse), (max-width: 900px) {
+  .loadout {
+    right: auto;
+    left: 12px;
+    bottom: 5px;
+  }
+  .loadout button {
+    padding: 5px;
+    min-width: 34px;
+    height: 36px;
+  }
+  .loadout svg,
+  .stances svg {
+    width: 18px;
+  }
+  .loadout sub {
+    display: none;
+  }
+  .stances {
+    bottom: 5px;
+    right: 10px;
+  }
+  .stances button {
+    font-size: 13px;
+    padding: 6px 8px;
+    gap: 2px;
+  }
+}
+@media (max-width: 900px) and (pointer: fine) {
+  .guide {
+    display: none;
+  }
+  .vitals {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 6px;
+    grid-template-columns: 17px 18vw 28px;
+  }
+}
+@media (max-width: 650px) {
+  .stances button {
+    font-size: 0;
+  }
+  .loadout button:nth-child(n + 3):not(.equipped) {
+    display: none;
+  }
+}

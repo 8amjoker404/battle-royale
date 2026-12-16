@@ -89,8 +89,9 @@ export default function App() {
           </p>
           <p>
             Click to capture the mouse and look around. Click to fire, Shift to
-            sprint and Space to hop. Collect glowing supplies and stay inside
-            the safe zone.
+            sprint and Space to hop. C to crouch, Z to go prone. Use 1 for med
+            kits and 2 for shields. Collect glowing supplies and stay inside the
+            safe zone.
           </p>
           <p>
             Drag the left stick farther to sprint. Swipe right-side space to
