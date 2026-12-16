@@ -1,0 +1,425 @@
+import * as T from "three";
+import { stage, avatar, canopy, plane, part, tube } from "./models";
+import { island } from "./island";
+import { tone } from "./audio";
+const { sin, cos, hypot, atan2, random, PI } = Math;
+const V = T.Vector3;
+export function run(canvas, radar, look, input, set, finish, pause) {
+  const { scene, renderer, cam, dispose } = stage(canvas),
+    map = island(scene);
+  const ctx = radar.getContext("2d"),
+    ship = plane(scene),
+    wing = canopy(scene);
+  const players = Array.from({ length: 16 }, (_, i) => {
+    const model = avatar(
+      scene,
+      i ? { ...look, body: 1, hair: i % 4, female: i % 2 } : look,
+      !!i,
+    );
+    const p = model.g.position;
+    do {
+      p.set(random() * 170 - 85, 0, random() * 170 - 85);
+    } while (map.blocked(p.x, p.z));
+    const shadow = part(scene, "#507936", 0, 0.05, 0, 1.33, 0.02, 0.9, tube);
+    const bar = part(scene, "#ff3448", 0, 0, 0, 1, 0.102, 0.06);
+    return { ...model, p, shadow, bar, hp: 100, armor: 0, cool: random(), i };
+  });
+  const me = players[0],
+    p = me.p;
+  p.set(0, 91, 106);
+  let phase = "flight",
+    elapsed = 0,
+    time = 0,
+    kills = 0,
+    radius = 134,
+    yaw = 0,
+    pitch = -0.1,
+    vy = 0,
+    last = performance.now(),
+    notice = "",
+    until = 0,
+    stick,
+    mouse = false,
+    ended = false;
+  const keys = new Set(),
+    events = new AbortController();
+  const on = (target, event, fn) =>
+    target.addEventListener(event, fn, { signal: events.signal });
+  const tell = (s) => {
+    notice = s;
+    until = time + 1.5;
+  };
+  on(window, "blur", () => {
+    keys.clear();
+    mouse = input.fire = false;
+    stick = null;
+    pause(true);
+  });
+  on(window, "keydown", (e) => {
+    if (input.paused) return;
+    keys.add(e.code);
+    if (e.code === "Space" && !e.repeat) {
+      input.jump = true;
+      e.preventDefault();
+    }
+  });
+  on(window, "keyup", (e) => keys.delete(e.code));
+  on(canvas, "pointerdown", (e) => {
+    if (e.pointerType === "mouse") {
+      if (phase !== "flight" && document.pointerLockElement !== canvas)
+        canvas.requestPointerLock?.()?.catch(() => {});
+      mouse = true;
+      input.tap = phase === "fight";
+    } else {
+      canvas.setPointerCapture(e.pointerId);
+      if (e.clientX < innerWidth / 2)
+        stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dz: 0 };
+    }
+  });
+  on(window, "pointerup", (e) => {
+    mouse = false;
+    if (stick?.id === e.pointerId) stick = null;
+  });
+  on(canvas, "pointercancel", () => {
+    mouse = false;
+    stick = null;
+  });
+  on(canvas, "pointermove", (e) => {
+    if (input.paused || phase === "flight") return;
+    if (stick?.id === e.pointerId) {
+      stick.dx = e.clientX - stick.x;
+      stick.dz = e.clientY - stick.y;
+      return;
+    }
+    if (
+      e.pointerType === "mouse" &&
+      !mouse &&
+      document.pointerLockElement !== canvas
+    )
+      return;
+    yaw += e.movementX * 0.004;
+    pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -0.73, 0.43);
+  });
+  function move(q, x, z, air = false) {
+    const free = (a, b) => (air ? hypot(a, b) < 130 : !map.blocked(a, b));
+    if (free(q.x + x, q.z)) q.x += x;
+    if (free(q.x, q.z + z)) q.z += z;
+  }
+  function positionCamera() {
+    cam.near = phase === "fight" ? 0.045 : Math.max(0.15, p.y * 0.024);
+    cam.updateProjectionMatrix();
+    if (phase === "flight") {
+      cam.position
+        .copy(p)
+        .add(new V(12, 11, 21).multiplyScalar(Math.max(1, 0.96 / cam.aspect)));
+      cam.lookAt(p.x, p.y - 3, p.z - 5);
+    } else if (phase !== "fight") {
+      cam.position
+        .copy(p)
+        .add(
+          new V(-sin(yaw) * 5, 7, cos(yaw) * 5).multiplyScalar(
+            Math.max(1, 0.87 / cam.aspect),
+          ),
+        );
+      cam.lookAt(p.x, p.y + 1, p.z);
+    } else {
+      const pivot = p.clone().add(new V(0, 1.71, 0));
+      const back = new V(
+        -sin(yaw) * cos(pitch),
+        -sin(pitch),
+        cos(yaw) * cos(pitch),
+      );
+      const offset = back
+        .clone()
+        .multiplyScalar(3.65)
+        .add(new V(cos(yaw) * 0.74, 0.27, sin(yaw) * 0.74));
+      const ray = new T.Ray(pivot, offset.clone().normalize()),
+        hit = new V();
+      for (const w of map.walls)
+        if (ray.intersectBox(w, hit))
+          offset.setLength(
+            Math.min(
+              offset.length(),
+              Math.max(0.1, hit.distanceTo(pivot) - 0.25),
+            ),
+          );
+      cam.position.copy(pivot).add(offset);
+      cam.position.y = Math.max(0.35, cam.position.y);
+      cam.lookAt(cam.position.clone().sub(back));
+    }
+  }
+  const traces = [];
+  function shoot(a, end, b) {
+    const origin = a.p.clone().add(new V(0, 1.29, 0));
+    if (!map.clear(origin, end)) return;
+    const line = part(
+      scene,
+      a.i ? "#ff7330" : "#53ffff",
+      0,
+      0,
+      0,
+      0.044,
+      0.044,
+      end.distanceTo(origin),
+    );
+    line.position.lerpVectors(origin, end, 0.5);
+    line.lookAt(end);
+    traces.push({ line, expiry: time + 0.075 });
+    if (!b || b.hp <= 0) return;
+    const damage = a.i ? 11 : 36,
+      absorbed = Math.min(b.armor, damage);
+    b.armor -= absorbed;
+    b.hp -= damage - absorbed;
+    if (b === me) {
+      tone(150);
+      tell("Taking fire");
+    }
+    if (b.hp <= 0) {
+      b.g.visible = b.shadow.visible = b.bar.visible = false;
+      if (a === me) {
+        kills++;
+        tone(800);
+        tell("Eliminated  +1");
+      }
+    }
+  }
+  function combat(dt) {
+    time += dt;
+    radius = Math.max(0, 134 - Math.max(0, time - 12) * 1.53);
+    map.zone.scale.set(radius, 1, radius);
+    map.ring.scale.setScalar(radius);
+    if (input.jump && p.y === 0) vy = 6.6;
+    vy -= 18 * dt;
+    p.y = Math.max(0, p.y + vy * dt);
+    if (!p.y) vy = 0;
+    positionCamera();
+    for (const item of map.loot) {
+      if (!item.g.visible) continue;
+      item.g.rotation.y = time;
+      if (
+        hypot(item.x - p.x, item.z - p.z) < 2.2 &&
+        (item.heal ? me.hp < 100 : me.armor < 50)
+      ) {
+        if (item.heal) me.hp = Math.min(100, me.hp + 40);
+        else me.armor = 50;
+        item.g.visible = false;
+        tell(item.heal ? "Health restored" : "Shield equipped");
+        tone(660);
+      }
+    }
+    for (const a of players) {
+      if (a.hp <= 0) continue;
+      const q = a.p;
+      const outside = hypot(q.x, q.z) > radius;
+      if (outside || !radius) a.hp -= dt * (radius ? 10 : 60);
+      if (a.hp <= 0) {
+        a.g.visible = a.bar.visible = a.shadow.visible = false;
+        continue;
+      }
+      a.cool -= dt;
+      if (a === me) {
+        if (outside) tell("Outside zone");
+        if ((mouse || input.fire || input.tap) && a.cool <= 0) {
+          input.tap = false;
+          a.cool = 0.16;
+          tone(95);
+          const ray = new T.Ray(cam.position, cam.getWorldDirection(new V()));
+          let best = 92,
+            target;
+          for (const b of players) {
+            if (b === a || b.hp <= 0) continue;
+            const pos = b.p.clone().add(new V(0, 1.17, 0)),
+              d = pos.distanceTo(cam.position);
+            if (
+              d < best &&
+              ray.distanceToPoint(pos) < 0.98 + d * 0.023 &&
+              map.clear(cam.position, pos)
+            ) {
+              target = b;
+              best = d;
+            }
+          }
+          shoot(
+            a,
+            target
+              ? target.p.clone().add(new V(0, 1.15, 0))
+              : ray.at(best, new V()),
+            target,
+          );
+        }
+      } else {
+        let nearest = Infinity,
+          target;
+        for (const b of players) {
+          if (b === a || b.hp <= 0) continue;
+          const d = b.p.distanceTo(q);
+          if (d < nearest && map.clear(q, b.p)) {
+            target = b;
+            nearest = d;
+          }
+        }
+        const home = hypot(q.x, q.z) > radius - 8 || !target;
+        const angle = home
+          ? atan2(-q.x, -q.z)
+          : atan2(target.p.x - q.x, target.p.z - q.z);
+        const heading =
+          angle + (nearest < 13 && !home ? 1.5 : 0) + 0.53 * sin(time + a.i);
+        a.g.rotation.y = angle;
+        move(q, sin(heading) * dt * 4, cos(heading) * dt * 4);
+        a.pose(time, "fight", 0.8);
+        if (target && nearest < 39 && a.cool <= 0) {
+          a.cool = 0.62 + random() * 0.48;
+          const hit = random() < (target === me ? 0.34 : 0.52);
+          const end = target.p.clone().add(new V(hit ? 0 : 2, 1, 0));
+          shoot(a, end, hit ? target : null);
+        }
+        a.bar.position.copy(q);
+        a.bar.position.y = 2.48;
+        a.bar.quaternion.copy(cam.quaternion);
+        a.bar.scale.x = a.hp / 100;
+        a.bar.visible = q.distanceTo(p) < 55;
+      }
+    }
+    for (let i = traces.length - 1; i >= 0; i--)
+      if (traces[i].expiry < time) {
+        scene.remove(traces[i].line);
+        traces.splice(i, 1);
+      }
+  }
+  function drawMap() {
+    ctx.fillStyle = "#207eb4";
+    ctx.fillRect(0, 0, 210, 210);
+    ctx.save();
+    ctx.translate(105, 105);
+    ctx.scale(0.74, 0.74);
+    function circle(x, z, r, color, stroke = false) {
+      ctx.beginPath();
+      ctx.arc(x, z, r, 0, 2 * PI);
+      if (stroke) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    }
+    circle(0, 0, 140, "#6ca446");
+    ctx.fillStyle = "#e7c391";
+    for (const x of [-64, 0, 64]) {
+      ctx.fillRect(x - 3, -115, 6, 230);
+      ctx.fillRect(-115, x - 3, 230, 6);
+    }
+    ctx.fillStyle = "#764636";
+    for (const w of map.walls) ctx.fillRect(w.min.x, w.min.z, 10, 8);
+    circle(0, 0, radius, "white", true);
+    for (const a of players)
+      if (a.hp > 0 && a.i && a.p.distanceTo(p) < 50)
+        circle(a.p.x, a.p.z, 4, "#ff3838");
+    ctx.translate(p.x, p.z);
+    ctx.rotate(yaw);
+    ctx.fillStyle = "#ffed35";
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(8, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-8, 8);
+    ctx.fill();
+    ctx.restore();
+  }
+  renderer.setAnimationLoop(() => {
+    const now = performance.now(),
+      dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    if (ended || input.paused) {
+      mouse = input.fire = input.tap = false;
+      stick = null;
+      keys.clear();
+      return;
+    }
+    elapsed += dt;
+    const dx = stick?.dx ?? +keys.has("KeyD") - keys.has("KeyA"),
+      dz = stick?.dz ?? +keys.has("KeyS") - keys.has("KeyW");
+    const speed =
+      (dt * (phase === "fight" ? (keys.has("ShiftLeft") ? 10 : 6) : 13)) /
+      Math.max(1, hypot(dx, dz));
+    if (phase === "flight") {
+      p.z -= dt * 17;
+      ship.position.copy(p);
+      ship.rotation.z = 0.05 * sin(elapsed);
+      if (input.jump || p.z < -90) phase = "fall";
+    } else {
+      move(
+        p,
+        (dx * cos(yaw) - dz * sin(yaw)) * speed,
+        (dx * sin(yaw) + dz * cos(yaw)) * speed,
+        phase !== "fight",
+      );
+      if (phase !== "fight") {
+        p.y = Math.max(0, p.y - dt * (phase === "fall" ? 18 : 5.8));
+        if (p.y < 28) phase = "glide";
+        if (p.y < 6 && map.blocked(p.x, p.z)) {
+          const w = map.walls.find(
+            (w) =>
+              p.x > w.min.x - 0.46 &&
+              p.x < w.max.x + 0.46 &&
+              p.z > w.min.z - 0.46 &&
+              p.z < w.max.z + 0.46,
+          );
+          if (w)
+            p.z =
+              p.z < (w.min.z + w.max.z) / 2 ? w.min.z - 0.55 : w.max.z + 0.55;
+        }
+        if (p.y === 0) {
+          phase = "fight";
+          pitch = -0.045;
+          tone(340);
+        }
+      }
+    }
+    input.jump = false;
+    me.g.rotation.order = "YXZ";
+    me.g.rotation.y = PI - yaw;
+    me.g.rotation.x = phase === "fall" ? 1.35 : 0;
+    me.pose(elapsed, phase, dx || dz ? 1 : 0);
+    wing.position.copy(p);
+    wing.rotation.y = -yaw;
+    wing.visible = phase === "glide";
+    ship.visible = phase === "flight";
+    me.g.visible = !ship.visible;
+    me.bar.visible = false;
+    if (phase === "fight") combat(dt);
+    else positionCamera();
+    for (const a of players) {
+      a.shadow.position.set(a.p.x, 0.055, a.p.z);
+      if (phase !== "fight") a.bar.visible = false;
+    }
+    const alive = players.filter((a) => a.hp > 0).length;
+    if (me.hp <= 0 || alive === 1) {
+      ended = true;
+      finish({
+        rank: me.hp > 0 ? 1 : Math.max(alive + 1, 2),
+        kills,
+        time: Math.floor(time),
+      });
+      return;
+    }
+    drawMap();
+    set({
+      phase,
+      alive,
+      kills,
+      height: Math.ceil(p.y),
+      hp: Math.ceil(me.hp),
+      armor: me.armor,
+      radius: Math.ceil(radius),
+      notice: until > time ? notice : "",
+    });
+    renderer.render(scene, cam);
+  });
+  return () => {
+    events.abort();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    dispose();
+  };
+}
