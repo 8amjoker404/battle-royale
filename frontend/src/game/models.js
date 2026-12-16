@@ -136,9 +136,6 @@ export function avatar(
   part(torso, skin, 0, 0.6, 0, 0.21, 0.26, 0.2, tube);
   part(torso, j, 0, 0.56, -0.08, 0.64, 0.24, 0.57, ball);
   part(torso, dark, 0, 0.3, -0.216, 0.39, 0.46, 0.18);
-  part(torso, dark, 0, 0.34, -0.43, 0.72, 0.82, 0.34, ball);
-  part(torso, kit.trim || j, 0, 0.41, -0.58, 0.58, 0.11, 0.12, tube);
-  part(torso, "#f4df6a", 0, 0.36, -0.61, 0.17, 0.19, 0.055);
   part(torso, j, 0, 0.28, -0.32, 0.31, 0.24, 0.05);
   part(torso, white, 0, 0.28, -0.35, 0.2, 0.045, 0.02);
   const trim = kit.trim || white;

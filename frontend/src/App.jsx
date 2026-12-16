@@ -21,6 +21,17 @@ export default function App() {
     () => matchMedia("(pointer: coarse) and (orientation: portrait)").matches,
   );
   useEffect(() => {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+
+    function restoreLobby(event) {
+      if (event.persisted) set("home");
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener("pageshow", restoreLobby);
+    return () => window.removeEventListener("pageshow", restoreLobby);
+  }, []);
+  useEffect(() => {
     const media = matchMedia("(pointer: coarse) and (orientation: portrait)");
     const update = () => rotate(media.matches);
     media.addEventListener("change", update);

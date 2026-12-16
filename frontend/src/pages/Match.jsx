@@ -8,6 +8,7 @@ import { Pause, Users, Skull, Heart, Shield, Plane } from "lucide-react";
 import "./Match.css";
 export default function Match({ look, paused, pause, finish }) {
   const [loading, status] = useState([4, "Preparing flight"]);
+  const [story, showStory] = useState(true);
   const canvas = useRef(),
     radar = useRef(),
     controls = useRef({}),
@@ -19,9 +20,14 @@ export default function Match({ look, paused, pause, finish }) {
       armor: 0,
     });
   useEffect(() => {
-    controls.current.paused = paused;
-    if (paused) document.exitPointerLock?.();
-  }, [paused]);
+    controls.current.paused = paused || story;
+    if (paused || story) document.exitPointerLock?.();
+  }, [paused, story]);
+  useEffect(() => {
+    if (loading !== null || !story) return;
+    const timer = window.setTimeout(() => showStory(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [loading, story]);
   useEffect(() => {
     const abort = new AbortController();
     let release;
@@ -57,6 +63,24 @@ export default function Match({ look, paused, pause, finish }) {
     <div className="match">
       <canvas ref={canvas} aria-label="Sunset Cay 3D" />
       <canvas ref={radar} className="radar" width="210" height="210" />
+      {loading === null && story && (
+        <div className="pre-story" role="status" aria-label="Match story">
+          <div className="story-wind" />
+          <div className="story-copy">
+            <small>Sunset Cay</small>
+            <strong>16 operators</strong>
+            <span>One island. One winner.</span>
+          </div>
+          <div className="story-drop">Deployment in progress</div>
+          <button
+            className="story-skip"
+            onClick={() => showStory(false)}
+            type="button"
+          >
+            Skip
+          </button>
+        </div>
+      )}
       {hud.dead && (
         <div className="death-overlay" role="status">
           <span>ELIMINATED</span>

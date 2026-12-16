@@ -392,6 +392,80 @@ meter:first-of-type::-webkit-meter-optimum-value {
     display: none;
   }
 }
+.pre-story {
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #10172f22 0 58%, #0b1029 100%),
+    radial-gradient(circle at 72% 28%, #89dbff55, transparent 26%);
+  backdrop-filter: blur(3px) brightness(.72);
+  pointer-events: auto;
+}
+.story-wind {
+  position: absolute;
+  left: -15%;
+  top: 18%;
+  width: 130%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #fff9, transparent);
+  box-shadow: 0 18vh #fff3, 0 36vh #fff2, 0 54vh #fff3;
+  transform: rotate(-8deg);
+  animation: story-wind 2.8s ease-in-out both;
+}
+.story-copy {
+  position: absolute;
+  left: clamp(22px, 8vw, 96px);
+  bottom: clamp(54px, 17vh, 150px);
+  display: grid;
+  gap: 4px;
+  max-width: min(560px, 74vw);
+  text-shadow: 0 4px 18px #090d25;
+  animation: story-copy 3.2s cubic-bezier(.2,.75,.2,1) both;
+}
+.story-copy small {
+  color: var(--gold);
+  font-size: clamp(16px, 2.2vw, 24px);
+}
+.story-copy strong {
+  font-size: clamp(42px, 8vw, 86px);
+  line-height: .92;
+}
+.story-copy span {
+  color: #d5e8ff;
+  font-size: clamp(18px, 3vw, 30px);
+}
+.story-drop {
+  right: clamp(20px, 5vw, 64px);
+  top: clamp(20px, 5vw, 52px);
+  color: #dcecff;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  animation: story-drop 1.1s ease-out both;
+}
+.story-skip {
+  right: clamp(18px, 4vw, 48px);
+  bottom: clamp(18px, 4vw, 42px);
+  z-index: 2;
+  border: 1px solid #fff7;
+  background: #101838aa;
+  color: #fff;
+  font-size: 14px;
+}
+@keyframes story-copy {
+  0% { opacity: 0; transform: translateY(24px); }
+  18%, 78% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes story-wind {
+  from { opacity: 0; transform: translateX(-30%) rotate(-8deg); }
+  35%, 80% { opacity: .85; }
+  to { opacity: 0; transform: translateX(22%) rotate(-8deg); }
+}
+@keyframes story-drop {
+  from { opacity: 0; transform: translateY(-8px); }
+}
 .match .deploy {
   inset: 0;
   z-index: 3;
